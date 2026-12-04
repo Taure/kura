@@ -119,7 +119,7 @@ up() -> [{alter_table, ~"users", [{modify_column, age, text}]}].
 ### Switch Encrypted Fields to the v2 Frame
 
 kura reads both ciphertext frame versions but writes v1 unless
-`encryption_write_format` is `v2` (see Encryption at rest in the README).
+`encryption_write_format` is `v2` (see [Encryption at rest](encryption.md)).
 A node running a kura older than the v2 reader raises on every v2 value it
 loads, so the switch is two deployments:
 
