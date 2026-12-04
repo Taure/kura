@@ -2,13 +2,18 @@
 
 ## Installation
 
-Add kura to your `rebar.config` dependencies:
+Add kura and one backend to your `rebar.config` dependencies:
 
 ```erlang
 {deps, [
-    kura
+    kura,
+    kura_postgres   %% or kura_sqlite
 ]}.
 ```
+
+Kura holds the schemas, changesets, queries and migrations; the backend
+holds the driver and the SQL dialect. Without a backend there is nothing
+to connect to.
 
 ## Define a Schema
 
@@ -31,7 +36,8 @@ fields() ->
      #kura_field{name = updated_at, type = utc_datetime}].
 ```
 
-Supported types: `id`, `integer`, `float`, `string`, `text`, `boolean`, `date`, `utc_datetime`, `uuid`, `jsonb`, `{array, Type}`.
+The [types guide](types.md) lists every field type and how it is stored
+on PostgreSQL and SQLite.
 
 ## Define a Repo
 
@@ -189,3 +195,11 @@ CS = kura_changeset:cast(my_user, User, #{~"name" => ~"Bob"}, [name]),
 CS = kura_changeset:cast(my_user, User, #{}, []),
 {ok, Deleted} = kura_repo_worker:delete(my_repo, CS).
 ```
+
+## Next steps
+
+- [Changesets](changesets.md): validations, constraints and error handling
+- [Query builder](query-builder.md): conditions, joins, aggregates and more
+- [Associations](associations.md): relations and preloading
+- [Migrations](migrations.md): every DDL operation, rollbacks and status
+- [Testing](testing.md): the sandbox for isolated, concurrent tests

@@ -55,12 +55,12 @@ Out of scope:
 
 ## What kura does and does not protect
 
-- [Encryption at rest](README.md#encryption-at-rest): what is encrypted,
+- [Encryption at rest](guides/encryption.md): what is encrypted,
   the frame formats, key rotation, and what an encrypted field cannot be
   used for.
 - [Multitenancy](guides/multitenancy.md): how statements are scoped, what
   is not scoped, and `require_tenant`.
 - [Redacted fields](guides/telemetry.md#redacted-fields): which values are
   replaced in telemetry and logs, and which are not.
-- [Configuration](README.md#configuration), under "Defaults that change in
+- [Configuration](guides/configuration.md), under "Defaults that change in
   3.0": the settings whose 2.x default is the permissive one. Set them now.
