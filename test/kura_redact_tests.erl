@@ -645,8 +645,7 @@ telemetry_test_() ->
             {"error detail is opt-in, never for a redacted schema", fun t_error_detail/0},
             {"a telemetry_error_detail that is not a boolean shows no detail",
                 fun t_error_detail_not_a_boolean/0},
-            {"a database message is not put on a changeset of a redacting schema",
-                fun t_base_error/0},
+            {"a database message is never put on a changeset, only its code", fun t_base_error/0},
             {"raw SQL is shown as it is unless marked sensitive", fun t_raw_sql/0},
             {"a stream's cursor statement: every value when it filters on one", fun t_stream/0}
         ]}.
@@ -879,8 +878,15 @@ t_base_error() ->
     Quoting = #{
         code => ~"22P02", message => ~"invalid input syntax for type uuid: \"tok-SECRET\""
     },
+    Withheld = #{code => ~"22001", message => ~"redacted"},
+    Uncoded = #{message => ~"pool closed"},
     kura_test_recording_driver:reply_with([
-        {error, Quoting}, {error, Quoting}, {error, {closed, ~"tok-SECRET"}}, {error, Quoting}
+        {error, Quoting},
+        {error, Quoting},
+        {error, {closed, ~"tok-SECRET"}},
+        {error, Quoting},
+        {error, Withheld},
+        {error, Uncoded}
     ]),
     {error, #kura_changeset{errors = Inserted}} = kura_repo_worker:insert(
         ?REPO, changeset(#{}, #{email => ~"a@b.c", token => ~"tok-SECRET"})
@@ -895,7 +901,11 @@ t_base_error() ->
     ),
     ?assertEqual([{base, ~"database error"}], Closed),
     {error, #kura_changeset{errors = Plain}} = insert_plain(),
-    ?assertEqual([{base, maps:get(message, Quoting)}], Plain).
+    ?assertEqual([{base, ~"database error 22P02"}], Plain),
+    {error, #kura_changeset{errors = PlainWithheld}} = insert_plain(),
+    ?assertEqual([{base, ~"database error 22001"}], PlainWithheld),
+    {error, #kura_changeset{errors = PlainUncoded}} = insert_plain(),
+    ?assertEqual([{base, ~"pool closed"}], PlainUncoded).
 
 duplicate_error() ->
     #{

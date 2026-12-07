@@ -6,6 +6,17 @@ a release's changes by commit subject, as git-cliff groups them; this
 guide is written by hand and says what to do about them. For the move
 from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
+## After 2.32.0
+
+### Behaviour that changes
+
+- An insert or update that fails with a database error kura maps to no
+  field puts `database error <code>` on `base` for every schema, not only
+  for one with redacted fields. The database's message can quote a value,
+  and a driver may withhold it: on minato 2.0 it reads `redacted`. Log the
+  `{error, Reason}` from a query, or raise minato's `log_values`, to see
+  the message.
+
 ## After 2.31.1
 
 ### Behaviour that changes
