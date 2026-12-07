@@ -6,6 +6,25 @@ a release's changes by commit subject, as git-cliff groups them; this
 guide is written by hand and says what to do about them. For the move
 from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
+## After 2.32.0
+
+### Behaviour that changes
+
+- An insert or update that fails with a database error kura maps to no
+  field puts `database error <code>` on `base` for every schema, not only
+  for one with redacted fields, and `database error` for an error with no
+  code. The database's message can quote a value, and a driver may
+  withhold it: on minato 2.0 it reads `redacted`, which is what `base`
+  showed before this change.
+- A constraint violation without a constraint name, such as SQLite's
+  foreign key failure, puts the default text on `base`: `does not exist`
+  in place of `FOREIGN KEY constraint failed`.
+- To see a failed write's message, set `{telemetry_error_detail, true}` in
+  `kura` and, on minato 2.0, `{minato, [{log_values, true}]}`. It then
+  reaches the telemetry event, for a schema without redacted fields. Do
+  that on a development node or during an incident only: it puts values
+  back into telemetry.
+
 ## After 2.31.1
 
 ### Behaviour that changes

@@ -194,10 +194,11 @@ Raw SQL is reported as written. Pass `#{sensitive => true}` to
 `kura_repo_worker:query/4` to redact its parameters. A failed statement's
 error is reported to telemetry without its message and detail, which can
 quote row values; `{telemetry_error_detail, true}` reports the whole error
-for statements on schemas without redacted fields. A changeset of a schema
-with redacted fields gets `database error <code>` on `base` in place of
-the database's message. An `{error, Reason}` returned by a query or a bulk
-write is the driver's error, message included: log its `code`.
+for statements on schemas without redacted fields. A failed insert or
+update kura maps to no field gets `database error <code>` on `base`, never
+the database's message, and `database error` when the error has no code.
+An `{error, Reason}` returned by a query or a bulk write is the driver's
+error, unchanged: log its `code`.
 
 ## Defaults that change in 3.0
 
