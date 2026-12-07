@@ -3,6 +3,8 @@
 
 -include_lib("eunit/include/eunit.hrl").
 
+-export([log/2]).
+
 -define(REPO, kura_statement_test_repo).
 
 statement_test_() ->
@@ -14,8 +16,62 @@ statement_test_() ->
             {"insert_all of no entries runs no statement", fun t_insert_all_empty/0},
             {"insert_all refuses entries with differing fields", fun t_insert_all_uneven/0},
             {"insert_all refuses more values than a statement binds",
-                fun t_insert_all_too_many_parameters/0}
+                fun t_insert_all_too_many_parameters/0},
+            {"a raw row's keys follow raw_query_binary_keys", fun t_raw_row_keys/0}
         ]}.
+
+%% The driver gives an atom key where the atom exists and a binary otherwise.
+t_raw_row_keys() ->
+    Driven = #{id => 1, ~"p50" => 2, 'ünï' => 3},
+    Rows = fun(Setting) ->
+        case Setting of
+            unset -> application:unset_env(kura, raw_query_binary_keys);
+            _ -> application:set_env(kura, raw_query_binary_keys, Setting)
+        end,
+        kura_test_recording_driver:reply_with([#{rows => [Driven, [1, 2]], num_rows => 2}]),
+        try
+            kura_repo_worker:query(?REPO, ~"SELECT 1", [])
+        after
+            application:unset_env(kura, raw_query_binary_keys)
+        end
+    end,
+    ?assertEqual(
+        {ok, [#{~"id" => 1, ~"p50" => 2, <<"ünï"/utf8>> => 3}, [1, 2]]}, Rows(true)
+    ),
+    ?assertEqual({ok, [Driven, [1, 2]]}, Rows(false)),
+    kura_boot_warning:forget(raw_query_binary_keys),
+    ok = logger:add_handler(?MODULE, ?MODULE, #{config => self(), level => warning}),
+    try
+        ?assertEqual({ok, [Driven, [1, 2]]}, Rows(unset)),
+        ?assertEqual({ok, [Driven, [1, 2]]}, Rows(unset)),
+        ?assertMatch([#{fix := _}], warnings()),
+        _ = Rows(false),
+        ?assertEqual([], warnings())
+    after
+        logger:remove_handler(?MODULE),
+        kura_boot_warning:forget(raw_query_binary_keys)
+    end,
+    application:set_env(kura, raw_query_binary_keys, yes),
+    try
+        ?assertEqual(
+            {error, {invalid_setting, raw_query_binary_keys, yes}}, kura_settings:validate()
+        )
+    after
+        application:unset_env(kura, raw_query_binary_keys)
+    end.
+
+log(#{msg := {report, Report}}, #{config := Pid}) ->
+    Pid ! {logged, Report},
+    ok;
+log(_Event, _Config) ->
+    ok.
+
+warnings() ->
+    receive
+        {logged, #{msg := <<"kura: a raw query", _/binary>>} = Report} -> [Report | warnings()];
+        {logged, _} -> warnings()
+    after 100 -> []
+    end.
 
 statements(Run) ->
     _ = Run(),

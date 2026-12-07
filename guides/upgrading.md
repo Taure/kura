@@ -6,6 +6,19 @@ a release's changes by commit subject, as git-cliff groups them; this
 guide is written by hand and says what to do about them. For the move
 from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
+## After 2.32.0
+
+### Settings
+
+- `raw_query_binary_keys`, one of the [defaults that change in
+  3.0](configuration.md#defaults-that-change-in-3-0). A row from
+  `kura_repo_worker:query/3,4` has an atom key for a column whose atom
+  exists in the VM and a binary key for any other, so `SELECT 1 AS id, 2 AS
+  p50` gives `#{id => 1, ~"p50" => 2}`, and `p50` becomes an atom once a
+  loaded module names it. `true` makes every key a binary. Unset logs one
+  warning per boot at the first raw query; `false` keeps the keys without
+  it. Match raw rows on binaries, then set it.
+
 ## After 2.31.1
 
 ### Behaviour that changes
