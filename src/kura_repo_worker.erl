@@ -598,11 +598,12 @@ extract the value in SQL (`metadata->>'key'`), or read through a schema
 query, which loads every column through its field type.
 
 A row is a map from column name to value. With
-`{kura, [{raw_query_binary_keys, true}]}` every key is the column's name as
-a binary, as in 3.0. Unset or `false`, a key is the atom of the name when
-that atom exists in the VM and the binary otherwise, so one row can hold
-both and a key can change type when a module is loaded; unset also logs
-one warning per boot. No atom is created either way.
+`{kura, [{raw_row_binary_keys, true}]}`, or `query/4` with
+`#{keys => binary}`, every key is the column's name as a binary, as in
+3.0. Otherwise a key is the atom of the name when that atom exists in the
+VM and the binary otherwise, so one row can hold both and a key can change
+type when a module is loaded; with the setting unset this logs one warning
+per boot. No atom is created either way.
 
 `Params` are reported to telemetry and the query log as they are: kura
 cannot tell which of them is sensitive. Use `query/4` when one is.
@@ -616,8 +617,12 @@ Execute raw SQL as `query/3` does. With `#{sensitive => true}` telemetry
 and the query log get `~"[redacted]"` in place of each parameter, and a
 failure's code and names without its message or detail. The SQL text is
 reported as it is, so keep values out of it.
+
+With `#{keys => binary}` every key of a row is a binary whatever
+`raw_row_binary_keys` says: a library that hands rows on pins their shape
+this way, and the setting stays the application's.
 """.
--spec query(module(), iodata(), [term()], #{sensitive => boolean()}) ->
+-spec query(module(), iodata(), [term()], #{sensitive => boolean(), keys => binary}) ->
     {ok, list()} | {error, term()}.
 query(RepoMod, SQL, Params, Opts) ->
     Shown =
@@ -626,39 +631,9 @@ query(RepoMod, SQL, Params, Opts) ->
             #{} -> Params
         end,
     case kura_db:query(RepoMod, SQL, Params, Shown) of
-        #{rows := Rows} -> {ok, raw_rows(Rows)};
+        #{rows := Rows} -> {ok, kura_db:raw_rows(Rows, maps:get(keys, Opts, setting))};
         {error, _} = Err -> Err
     end.
-
-%% A driver makes a column's key the atom of its name when that atom exists
-%% and leaves it a binary otherwise, so a raw row's key types would follow
-%% what is loaded in the VM. 3.0 makes every key a binary.
--spec raw_rows(list()) -> list().
-raw_rows(Rows) ->
-    case kura_settings:flag(raw_query_binary_keys) of
-        true ->
-            [binary_keys(Row) || Row <- Rows];
-        false ->
-            Rows;
-        unset ->
-            ok = kura_boot_warning:once(raw_query_binary_keys, #{
-                msg =>
-                    ~"kura: a raw query's row has an atom key for a column whose atom exists in the VM and a binary key for any other",
-                fix =>
-                    ~"set {kura, [{raw_query_binary_keys, true}]} for binary keys, as 3.0 does, and match rows on binaries; false keeps these keys without the warning"
-            }),
-            Rows
-    end.
-
--spec binary_keys(term()) -> term().
-binary_keys(Row) when is_map(Row) ->
-    #{key_binary(Key) => Value || Key := Value <- Row};
-binary_keys(Row) ->
-    Row.
-
--spec key_binary(term()) -> term().
-key_binary(Key) when is_atom(Key) -> atom_to_binary(Key, utf8);
-key_binary(Key) -> Key.
 
 %%----------------------------------------------------------------------
 %% Preloading (delegated to kura_preloader)

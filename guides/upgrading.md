@@ -10,14 +10,19 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
 ### Settings
 
-- `raw_query_binary_keys`, one of the [defaults that change in
-  3.0](configuration.md#defaults-that-change-in-3-0). A row from
-  `kura_repo_worker:query/3,4` has an atom key for a column whose atom
-  exists in the VM and a binary key for any other, so `SELECT 1 AS id, 2 AS
-  p50` gives `#{id => 1, ~"p50" => 2}`, and `p50` becomes an atom once a
-  loaded module names it. `true` makes every key a binary. Unset logs one
-  warning per boot at the first raw query; `false` keeps the keys without
-  it. Match raw rows on binaries, then set it.
+- `raw_row_binary_keys`, one of the [defaults that change in
+  3.0](configuration.md#defaults-that-change-in-3-0). A row read without a
+  schema, from `kura_repo_worker:query/3,4` or a query `from` a table name,
+  has an atom key for a column whose atom exists in the VM and a binary key
+  for any other, so `SELECT 1 AS id, 2 AS p50` gives
+  `#{id => 1, ~"p50" => 2}`, and `p50` becomes an atom once a loaded module
+  names it. `true` makes every key a binary. Unset logs one warning per boot
+  at the first such row; `false` keeps the keys without it. Match these rows
+  on binaries, then set it. A library that hands raw rows on passes
+  `#{keys => binary}` to `query/4`, which holds whatever the application
+  sets. A raw `RETURNING *` from a schema's table that is loaded into the
+  schema's fields wants atom keys: read it through a schema query instead
+  before 3.0.
 
 ## After 2.31.1
 

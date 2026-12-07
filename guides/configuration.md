@@ -211,7 +211,7 @@ setting given either value is a decision and logs nothing. Set them now.
 | `encryption_write_format` | writes `v1` | `v2` | frame version new encrypted values are written in; v2 binds a value to its column. See [Encryption at rest](encryption.md) |
 | `require_tenant` | as `false` | planned: `true` on a repo that declares a tenancy strategy, which 2.x has no way to declare, and `false` on any other | a query or changeset write in a process with no tenant raises instead of running unscoped; set it for a repo in the repo's config, or here for every repo that sets none. See [Multitenancy](multitenancy.md#requiring-a-tenant) |
 | `strict_assoc_cast` | as `false` | `true` | `cast_assoc`, `cast_embed` and `put_assoc` of a raw map must name the child fields params may set (`cast` or `with`); see [Nested Changesets](cast_assoc.md) |
-| `raw_query_binary_keys` | as `false` | `true` | every key of a row from `kura_repo_worker:query/3,4` is the column's name as a binary; unset or `false`, a key is an atom where that atom exists in the VM, so its type depends on what is loaded |
+| `raw_row_binary_keys` | as `false` | `true` | every key of a row read without a schema, from `kura_repo_worker:query/3,4` or a query `from` a table name, is the column's name as a binary; unset or `false`, a key is an atom where that atom exists in the VM, so its type depends on what is loaded. `query/4` with `#{keys => binary}` asks for binary keys per call |
 | `strict_locks` | as `false` | `true` | `kura_query:lock/2` refuses lock text it cannot read instead of writing it into the statement; see the [query builder guide](query-builder.md) |
 
 kura reads these, and `telemetry_error_detail`, when it starts, and does

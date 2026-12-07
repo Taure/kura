@@ -37,6 +37,7 @@ for pool lookup, sandbox support, telemetry, and type loading.
 
 -ifdef(TEST).
 -export([
+    raw_rows/2,
     narrow_ok_error/1,
     forget_pools/0,
     held/1,
@@ -908,6 +909,41 @@ load_row(RepoMod, Schema, Row) ->
         [Loaded] -> Loaded
     end.
 
+%% A driver makes a column's key the atom of its name when that atom exists
+%% and leaves it a binary otherwise, so the key types of a row read without a
+%% schema would follow what is loaded in the VM. `binary` makes every key a
+%% binary; `setting` does what `raw_row_binary_keys` says, as 3.0 will by
+%% default.
+-doc false.
+-spec raw_rows(list(), binary | setting) -> list().
+raw_rows(Rows, binary) ->
+    [binary_keys(Row) || Row <- Rows];
+raw_rows(Rows, setting) ->
+    case kura_settings:flag(raw_row_binary_keys) of
+        true ->
+            raw_rows(Rows, binary);
+        false ->
+            Rows;
+        unset ->
+            ok = kura_boot_warning:once(raw_row_binary_keys, #{
+                msg =>
+                    ~"kura: a row read without a schema has an atom key for a column whose atom exists in the VM and a binary key for any other",
+                fix =>
+                    ~"set {kura, [{raw_row_binary_keys, true}]} for binary keys, as 3.0 does, and match such rows on binaries; false keeps these keys without the warning"
+            }),
+            Rows
+    end.
+
+-spec binary_keys(term()) -> term().
+binary_keys(Row) when is_map(Row) ->
+    #{key_binary(Key) => Value || Key := Value <- Row};
+binary_keys(Row) ->
+    Row.
+
+-spec key_binary(term()) -> term().
+key_binary(Key) when is_atom(Key) -> atom_to_binary(Key, utf8);
+key_binary(Key) -> Key.
+
 %% The schema's plan and the dialect's load_stored/2 are looked up once for
 %% the result set.
 -doc false.
@@ -915,7 +951,7 @@ load_row(RepoMod, Schema, Row) ->
 load_rows(_RepoMod, _Schema, []) ->
     [];
 load_rows(_RepoMod, Table, Rows) when is_binary(Table) ->
-    Rows;
+    raw_rows(Rows, setting);
 load_rows(RepoMod, SchemaMod, Rows) when is_atom(SchemaMod) ->
     case kura_schema:load_plan(SchemaMod) of
         undefined ->
