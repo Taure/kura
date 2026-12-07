@@ -22,7 +22,7 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
   `#{keys => binary}` to `query/4`, which holds whatever the application
   sets, and needs a kura with this release or later: an older `query/4`
   ignores the key. Code that hands a row from `query/3` to
-  `kura_db:load_row/3` gets atom keys only because the schema's field
+  `kura_db:load_row/2` gets atom keys only because the schema's field
   atoms exist; under `true` read those rows with a schema query instead.
 
 ## After 2.31.1
