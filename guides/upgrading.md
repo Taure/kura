@@ -17,12 +17,13 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
   for any other, so `SELECT 1 AS id, 2 AS p50` gives
   `#{id => 1, ~"p50" => 2}`, and `p50` becomes an atom once a loaded module
   names it. `true` makes every key a binary. Unset logs one warning per boot
-  at the first such row; `false` keeps the keys without it. Match these rows
+  at the first such row with an atom key; `false` keeps the keys without it. Match these rows
   on binaries, then set it. A library that hands raw rows on passes
   `#{keys => binary}` to `query/4`, which holds whatever the application
-  sets. A raw `RETURNING *` from a schema's table that is loaded into the
-  schema's fields wants atom keys: read it through a schema query instead
-  before 3.0.
+  sets, and needs a kura with this release or later: an older `query/4`
+  ignores the key. Code that hands a row from `query/3` to
+  `kura_db:load_row/3` gets atom keys only because the schema's field
+  atoms exist; under `true` read those rows with a schema query instead.
 
 ## After 2.31.1
 

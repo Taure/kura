@@ -23,7 +23,7 @@ statement_test_() ->
 %% The driver gives an atom key where the atom exists and a binary otherwise.
 t_raw_row_keys() ->
     Driven = #{id => 1, ~"p50" => 2, 'ünï' => 3},
-    Binary = #{~"id" => 1, ~"p50" => 2, <<"ünï"/utf8>> => 3},
+    Binary = #{~"id" => 1, ~"p50" => 2, ~"ünï" => 3},
     Read = fun(Setting, Run) ->
         case Setting of
             unset -> application:unset_env(kura, raw_row_binary_keys);
@@ -50,17 +50,29 @@ t_raw_row_keys() ->
     ?assertEqual({ok, [Binary, [1, 2]]}, Rows(true)),
     ?assertEqual({ok, [Driven, [1, 2]]}, Rows(false)),
     ?assertEqual({ok, [Binary, [1, 2]]}, Pinned(false)),
+    ?assertEqual(
+        {error, {invalid_option, keys}},
+        kura_repo_worker:query(?REPO, ~"SELECT 1", [], #{keys => not_keys()})
+    ),
     ?assertEqual({ok, [Binary, [1, 2]]}, Schemaless(true)),
     ?assertEqual({ok, [Driven, [1, 2]]}, Schemaless(false)),
     kura_boot_warning:forget(raw_row_binary_keys),
     ok = logger:add_handler(?MODULE, ?MODULE, #{config => self(), level => warning}),
     try
         ?assertEqual({ok, [Binary, [1, 2]]}, Pinned(unset)),
+        kura_test_recording_driver:reply_with([#{rows => [], num_rows => 0}]),
+        ?assertEqual({ok, []}, kura_repo_worker:query(?REPO, ~"SELECT 1", [])),
+        kura_test_recording_driver:reply_with([#{rows => [Binary], num_rows => 1}]),
+        ?assertEqual({ok, [Binary]}, kura_repo_worker:query(?REPO, ~"SELECT 1", [])),
         ?assertEqual([], warnings()),
         ?assertEqual({ok, [Driven, [1, 2]]}, Rows(unset)),
+        ?assertMatch([#{fix := _}], warnings()),
+        kura_boot_warning:forget(raw_row_binary_keys),
         ?assertEqual({ok, [Driven, [1, 2]]}, Schemaless(unset)),
         ?assertMatch([#{fix := _}], warnings()),
+        kura_boot_warning:forget(raw_row_binary_keys),
         _ = Rows(false),
+        _ = Schemaless(false),
         ?assertEqual([], warnings())
     after
         logger:remove_handler(?MODULE),
@@ -160,3 +172,6 @@ t_insert_all_too_many_parameters() ->
         kura_repo_worker:insert_all(?REPO, kura_test_edge_schema, Entries)
     ),
     ?assertEqual([], kura_test_recording_driver:statements()).
+
+-spec not_keys() -> dynamic().
+not_keys() -> atom.

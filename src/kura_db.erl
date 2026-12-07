@@ -9,6 +9,7 @@ for pool lookup, sandbox support, telemetry, and type loading.
 """.
 
 -export([
+    raw_rows/2,
     query/3,
     query/4,
     query/5,
@@ -37,7 +38,6 @@ for pool lookup, sandbox support, telemetry, and type loading.
 
 -ifdef(TEST).
 -export([
-    raw_rows/2,
     narrow_ok_error/1,
     forget_pools/0,
     held/1,
@@ -925,14 +925,27 @@ raw_rows(Rows, setting) ->
         false ->
             Rows;
         unset ->
-            ok = kura_boot_warning:once(raw_row_binary_keys, #{
+            ok = warned(Rows),
+            Rows
+    end.
+
+-spec warned(list()) -> ok.
+warned(Rows) ->
+    case [Row || Row <- Rows, atom_keyed(Row)] of
+        [] ->
+            ok;
+        [_ | _] ->
+            kura_boot_warning:once(raw_row_binary_keys, #{
                 msg =>
                     ~"kura: a row read without a schema has an atom key for a column whose atom exists in the VM and a binary key for any other",
                 fix =>
                     ~"set {kura, [{raw_row_binary_keys, true}]} for binary keys, as 3.0 does, and match such rows on binaries; false keeps these keys without the warning"
-            }),
-            Rows
+            })
     end.
+
+-spec atom_keyed(term()) -> boolean().
+atom_keyed(Row) when is_map(Row) -> lists:any(fun erlang:is_atom/1, maps:keys(Row));
+atom_keyed(_Row) -> false.
 
 -spec binary_keys(term()) -> term().
 binary_keys(Row) when is_map(Row) ->

@@ -625,13 +625,20 @@ this way, and the setting stays the application's.
 -spec query(module(), iodata(), [term()], #{sensitive => boolean(), keys => binary}) ->
     {ok, list()} | {error, term()}.
 query(RepoMod, SQL, Params, Opts) ->
+    case Opts of
+        #{keys := binary} -> query(RepoMod, SQL, Params, Opts, binary);
+        #{keys := _NotKeys} -> {error, {invalid_option, keys}};
+        #{} -> query(RepoMod, SQL, Params, Opts, setting)
+    end.
+
+query(RepoMod, SQL, Params, Opts, Keys) ->
     Shown =
         case Opts of
             #{sensitive := true} -> kura_redact:sensitive_params(Params);
             #{} -> Params
         end,
     case kura_db:query(RepoMod, SQL, Params, Shown) of
-        #{rows := Rows} -> {ok, kura_db:raw_rows(Rows, maps:get(keys, Opts, setting))};
+        #{rows := Rows} -> {ok, kura_db:raw_rows(Rows, Keys)};
         {error, _} = Err -> Err
     end.
 
