@@ -1271,19 +1271,27 @@ handle_pg_error(CS, #{code := ~"23502", column := Column} = Error) ->
             false -> base
         end,
     kura_changeset:add_error(CS, Field, ~"can't be blank");
+handle_pg_error(CS, #{code := Code}) when
+    Code =:= ~"23505"; Code =:= ~"23503"; Code =:= ~"23514"; Code =:= ~"23P01"
+->
+    {_Type, DefaultMsg} = violation(Code),
+    kura_changeset:add_error(CS, base, DefaultMsg);
 handle_pg_error(CS, Reason) ->
-    kura_changeset:add_error(CS, base, base_message(CS#kura_changeset.schema, Reason)).
+    kura_changeset:add_error(CS, base, base_message(Reason)).
 
-%% The server's text can quote a value, so a schema with redacted fields is
-%% given the error's code and not its message.
-base_message(Schema, Reason) ->
-    case Schema =/= undefined andalso kura_schema:redacted_fields(Schema) =/= [] of
-        true -> coded_error(Reason);
-        false -> format_error(Reason)
-    end.
+%% The server's text can quote a value and a driver may withhold it, so only
+%% an SQLSTATE code is shown.
+base_message(#{code := <<_:5/binary>> = Code}) ->
+    case sqlstate(Code) of
+        true -> <<"database error ", Code/binary>>;
+        false -> ~"database error"
+    end;
+base_message(_Reason) ->
+    ~"database error".
 
-coded_error(#{code := Code}) when is_binary(Code) -> <<"database error ", Code/binary>>;
-coded_error(_Reason) -> ~"database error".
+sqlstate(<<>>) -> true;
+sqlstate(<<C, Rest/binary>>) when C >= $0, C =< $9; C >= $A, C =< $Z -> sqlstate(Rest);
+sqlstate(_Code) -> false.
 
 violation(~"23505") -> {unique, ~"has already been taken"};
 violation(~"23503") -> {foreign_key, ~"does not exist"};
@@ -1366,9 +1374,6 @@ column_field(Schema, Column) ->
         [Field] -> Field;
         _ -> base
     end.
-
-format_error(#{message := Msg}) when is_binary(Msg) -> Msg;
-format_error(Reason) -> iolist_to_binary(io_lib:format("~p", [Reason])).
 
 -doc "Build a log event map from query execution data.".
 -spec build_log_event(module(), iodata(), [term()], term(), integer()) -> map().

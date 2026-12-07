@@ -8,6 +8,23 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
 ## After 2.32.0
 
+### Behaviour that changes
+
+- An insert or update that fails with a database error kura maps to no
+  field puts `database error <code>` on `base` for every schema, not only
+  for one with redacted fields, and `database error` for an error with no
+  code. The database's message can quote a value, and a driver may
+  withhold it: on minato 2.0 it reads `redacted`, which is what `base`
+  showed before this change.
+- A constraint violation without a constraint name, such as SQLite's
+  foreign key failure, puts the default text on `base`: `does not exist`
+  in place of `FOREIGN KEY constraint failed`.
+- To see a failed write's message, set `{telemetry_error_detail, true}` in
+  `kura` and, on minato 2.0, `{minato, [{log_values, true}]}`. It then
+  reaches the telemetry event, for a schema without redacted fields. Do
+  that on a development node or during an incident only: it puts values
+  back into telemetry.
+
 ### Settings
 
 - `raw_row_binary_keys`, one of the [defaults that change in
@@ -17,8 +34,8 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
   for any other, so `SELECT 1 AS id, 2 AS p50` gives
   `#{id => 1, ~"p50" => 2}`, and `p50` becomes an atom once a loaded module
   names it. `true` makes every key a binary. Unset logs one warning per boot
-  at the first such row with an atom key; `false` keeps the keys without it. Match these rows
-  on binaries, then set it. A library that hands raw rows on passes
+  at the first such row with an atom key; `false` keeps the keys without
+  it. Match these rows on binaries, then set it. A library that hands raw rows on passes
   `#{keys => binary}` to `query/4`, which holds whatever the application
   sets, and needs a kura with this release or later: an older `query/4`
   ignores the key. Code that hands a row from `query/3` to
