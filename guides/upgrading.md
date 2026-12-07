@@ -25,6 +25,23 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
   that on a development node or during an incident only: it puts values
   back into telemetry.
 
+### Settings
+
+- `raw_row_binary_keys`, one of the [defaults that change in
+  3.0](configuration.md#defaults-that-change-in-3-0). A row read without a
+  schema, from `kura_repo_worker:query/3,4` or a query `from` a table name,
+  has an atom key for a column whose atom exists in the VM and a binary key
+  for any other, so `SELECT 1 AS id, 2 AS p50` gives
+  `#{id => 1, ~"p50" => 2}`, and `p50` becomes an atom once a loaded module
+  names it. `true` makes every key a binary. Unset logs one warning per boot
+  at the first such row with an atom key; `false` keeps the keys without
+  it. Match these rows on binaries, then set it. A library that hands raw rows on passes
+  `#{keys => binary}` to `query/4`, which holds whatever the application
+  sets, and needs a kura with this release or later: an older `query/4`
+  ignores the key. Code that hands a row from `query/3` to
+  `kura_db:load_row/2` gets atom keys only because the schema's field
+  atoms exist; under `true` read those rows with a schema query instead.
+
 ## After 2.31.1
 
 ### Behaviour that changes

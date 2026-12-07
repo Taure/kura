@@ -3,6 +3,8 @@
 
 -include_lib("eunit/include/eunit.hrl").
 
+-export([log/2]).
+
 -define(REPO, kura_statement_test_repo).
 
 statement_test_() ->
@@ -14,8 +16,91 @@ statement_test_() ->
             {"insert_all of no entries runs no statement", fun t_insert_all_empty/0},
             {"insert_all refuses entries with differing fields", fun t_insert_all_uneven/0},
             {"insert_all refuses more values than a statement binds",
-                fun t_insert_all_too_many_parameters/0}
+                fun t_insert_all_too_many_parameters/0},
+            {"a raw row's keys follow raw_row_binary_keys", fun t_raw_row_keys/0}
         ]}.
+
+%% The driver gives an atom key where the atom exists and a binary otherwise.
+t_raw_row_keys() ->
+    Driven = #{id => 1, ~"p50" => 2, 'ünï' => 3},
+    Binary = #{~"id" => 1, ~"p50" => 2, ~"ünï" => 3},
+    Read = fun(Setting, Run) ->
+        case Setting of
+            unset -> application:unset_env(kura, raw_row_binary_keys);
+            _ -> application:set_env(kura, raw_row_binary_keys, Setting)
+        end,
+        kura_test_recording_driver:reply_with([
+            #{command => select, rows => [Driven, [1, 2]], num_rows => 2}
+        ]),
+        try
+            Run()
+        after
+            application:unset_env(kura, raw_row_binary_keys)
+        end
+    end,
+    Rows = fun(Setting) ->
+        Read(Setting, fun() -> kura_repo_worker:query(?REPO, ~"SELECT 1", []) end)
+    end,
+    Pinned = fun(Setting) ->
+        Read(Setting, fun() -> kura_repo_worker:query(?REPO, ~"SELECT 1", [], #{keys => binary}) end)
+    end,
+    Schemaless = fun(Setting) ->
+        Read(Setting, fun() -> kura_repo_worker:all(?REPO, kura_query:from(~"things")) end)
+    end,
+    ?assertEqual({ok, [Binary, [1, 2]]}, Rows(true)),
+    ?assertEqual({ok, [Driven, [1, 2]]}, Rows(false)),
+    ?assertEqual({ok, [Binary, [1, 2]]}, Pinned(false)),
+    ?assertEqual(
+        {error, {invalid_option, keys}},
+        kura_repo_worker:query(?REPO, ~"SELECT 1", [], #{keys => not_keys()})
+    ),
+    ?assertEqual({ok, [Binary, [1, 2]]}, Schemaless(true)),
+    ?assertEqual({ok, [Driven, [1, 2]]}, Schemaless(false)),
+    kura_boot_warning:forget(raw_row_binary_keys),
+    ok = logger:add_handler(?MODULE, ?MODULE, #{config => self(), level => warning}),
+    try
+        ?assertEqual({ok, [Binary, [1, 2]]}, Pinned(unset)),
+        kura_test_recording_driver:reply_with([#{rows => [], num_rows => 0}]),
+        ?assertEqual({ok, []}, kura_repo_worker:query(?REPO, ~"SELECT 1", [])),
+        kura_test_recording_driver:reply_with([#{rows => [Binary], num_rows => 1}]),
+        ?assertEqual({ok, [Binary]}, kura_repo_worker:query(?REPO, ~"SELECT 1", [])),
+        ?assertEqual([], warnings()),
+        ?assertEqual({ok, [Driven, [1, 2]]}, Rows(unset)),
+        ?assertMatch([#{fix := _}], warnings()),
+        kura_boot_warning:forget(raw_row_binary_keys),
+        ?assertEqual({ok, [Driven, [1, 2]]}, Schemaless(unset)),
+        ?assertMatch([#{fix := _}], warnings()),
+        kura_boot_warning:forget(raw_row_binary_keys),
+        _ = Rows(false),
+        _ = Schemaless(false),
+        ?assertEqual([], warnings())
+    after
+        logger:remove_handler(?MODULE),
+        kura_boot_warning:forget(raw_row_binary_keys)
+    end,
+    application:set_env(kura, raw_row_binary_keys, yes),
+    try
+        ?assertEqual(
+            {error, {invalid_setting, raw_row_binary_keys, yes}}, kura_settings:validate()
+        )
+    after
+        application:unset_env(kura, raw_row_binary_keys)
+    end.
+
+log(#{msg := {report, Report}}, #{config := Pid}) ->
+    Pid ! {logged, Report},
+    ok;
+log(_Event, _Config) ->
+    ok.
+
+warnings() ->
+    receive
+        {logged, #{msg := <<"kura: a row read without a schema", _/binary>>} = Report} ->
+            [Report | warnings()];
+        {logged, _} ->
+            warnings()
+    after 100 -> []
+    end.
 
 statements(Run) ->
     _ = Run(),
@@ -87,3 +172,6 @@ t_insert_all_too_many_parameters() ->
         kura_repo_worker:insert_all(?REPO, kura_test_edge_schema, Entries)
     ),
     ?assertEqual([], kura_test_recording_driver:statements()).
+
+-spec not_keys() -> dynamic().
+not_keys() -> atom.

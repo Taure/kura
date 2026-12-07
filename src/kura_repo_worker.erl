@@ -597,6 +597,14 @@ enum column as a binary. Decode such a column yourself (`json:decode/1`),
 extract the value in SQL (`metadata->>'key'`), or read through a schema
 query, which loads every column through its field type.
 
+A row is a map from column name to value. With
+`{kura, [{raw_row_binary_keys, true}]}`, or `query/4` with
+`#{keys => binary}`, every key is the column's name as a binary, as in
+3.0. Otherwise a key is the atom of the name when that atom exists in the
+VM and the binary otherwise, so one row can hold both and a key can change
+type when a module is loaded; with the setting unset this logs one warning
+per boot. No atom is created either way.
+
 `Params` are reported to telemetry and the query log as they are: kura
 cannot tell which of them is sensitive. Use `query/4` when one is.
 """.
@@ -609,17 +617,28 @@ Execute raw SQL as `query/3` does. With `#{sensitive => true}` telemetry
 and the query log get `~"[redacted]"` in place of each parameter, and a
 failure's code and names without its message or detail. The SQL text is
 reported as it is, so keep values out of it.
+
+With `#{keys => binary}` every key of a row is a binary whatever
+`raw_row_binary_keys` says: a library that hands rows on pins their shape
+this way, and the setting stays the application's.
 """.
--spec query(module(), iodata(), [term()], #{sensitive => boolean()}) ->
+-spec query(module(), iodata(), [term()], #{sensitive => boolean(), keys => binary}) ->
     {ok, list()} | {error, term()}.
 query(RepoMod, SQL, Params, Opts) ->
+    case Opts of
+        #{keys := binary} -> query(RepoMod, SQL, Params, Opts, binary);
+        #{keys := _NotKeys} -> {error, {invalid_option, keys}};
+        #{} -> query(RepoMod, SQL, Params, Opts, setting)
+    end.
+
+query(RepoMod, SQL, Params, Opts, Keys) ->
     Shown =
         case Opts of
             #{sensitive := true} -> kura_redact:sensitive_params(Params);
             #{} -> Params
         end,
     case kura_db:query(RepoMod, SQL, Params, Shown) of
-        #{rows := Rows} -> {ok, Rows};
+        #{rows := Rows} -> {ok, kura_db:raw_rows(Rows, Keys)};
         {error, _} = Err -> Err
     end.
 
