@@ -39,18 +39,18 @@ The same event's `error_reason` keeps only the error's code and the names
 it carries (constraint, table, column) for every statement, since a
 database error message can quote a value, or the whole failing row. With
 `{telemetry_error_detail, true}` in the `kura` application environment the
-whole error, as the driver gives it, is reported for a statement that
-reads or writes no schema with redacted fields. A driver may withhold the
-message and detail: kura_postgres on minato 2.0 does unless minato's own
-`log_values` is set.
+whole error is reported for a statement that reads or writes no schema
+with redacted fields. A driver may withhold the message and detail; see
+its documentation.
 
 An insert or update of a changeset that fails with an error kura maps to
 no field reports it on `base` as `~"database error 22P02"`, the error's
-code, and never with the database's message: it can quote a value, and a
-driver may withhold it. An error without a code reads `~"database error"`
-for a schema with redacted fields. What a query, `insert_all`,
+SQLSTATE code, and never with the database's message, which can quote a
+value. A constraint violation without a constraint name reads as
+Postgres's undeclared one does, such as `~"does not exist"`. An error
+without a code reads `~"database error"`. What a query, `insert_all`,
 `update_all` or `delete_all` returns as `{error, Reason}` is the driver's
-error as the driver gives it: log its `code`, not the term.
+error, unchanged: log its `code`, not the term.
 
 Raw SQL through `kura_repo_worker:query/3` and `{fragment, SQL, Params}`
 values inside a query that names no redacted field are not redacted: kura
