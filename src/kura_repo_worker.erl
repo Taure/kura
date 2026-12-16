@@ -597,6 +597,14 @@ enum column as a binary. Decode such a column yourself (`json:decode/1`),
 extract the value in SQL (`metadata->>'key'`), or read through a schema
 query, which loads every column through its field type.
 
+A row is a map from column name to value. With
+`{kura, [{raw_row_binary_keys, true}]}`, or `query/4` with
+`#{keys => binary}`, every key is the column's name as a binary, as in
+3.0. Otherwise a key is the atom of the name when that atom exists in the
+VM and the binary otherwise, so one row can hold both and a key can change
+type when a module is loaded; with the setting unset this logs one warning
+per boot. No atom is created either way.
+
 `Params` are reported to telemetry and the query log as they are: kura
 cannot tell which of them is sensitive. Use `query/4` when one is.
 """.
@@ -609,17 +617,28 @@ Execute raw SQL as `query/3` does. With `#{sensitive => true}` telemetry
 and the query log get `~"[redacted]"` in place of each parameter, and a
 failure's code and names without its message or detail. The SQL text is
 reported as it is, so keep values out of it.
+
+With `#{keys => binary}` every key of a row is a binary whatever
+`raw_row_binary_keys` says: a library that hands rows on pins their shape
+this way, and the setting stays the application's.
 """.
--spec query(module(), iodata(), [term()], #{sensitive => boolean()}) ->
+-spec query(module(), iodata(), [term()], #{sensitive => boolean(), keys => binary}) ->
     {ok, list()} | {error, term()}.
 query(RepoMod, SQL, Params, Opts) ->
+    case Opts of
+        #{keys := binary} -> query(RepoMod, SQL, Params, Opts, binary);
+        #{keys := _NotKeys} -> {error, {invalid_option, keys}};
+        #{} -> query(RepoMod, SQL, Params, Opts, setting)
+    end.
+
+query(RepoMod, SQL, Params, Opts, Keys) ->
     Shown =
         case Opts of
             #{sensitive := true} -> kura_redact:sensitive_params(Params);
             #{} -> Params
         end,
     case kura_db:query(RepoMod, SQL, Params, Shown) of
-        #{rows := Rows} -> {ok, Rows};
+        #{rows := Rows} -> {ok, kura_db:raw_rows(Rows, Keys)};
         {error, _} = Err -> Err
     end.
 
@@ -1252,19 +1271,27 @@ handle_pg_error(CS, #{code := ~"23502", column := Column} = Error) ->
             false -> base
         end,
     kura_changeset:add_error(CS, Field, ~"can't be blank");
+handle_pg_error(CS, #{code := Code}) when
+    Code =:= ~"23505"; Code =:= ~"23503"; Code =:= ~"23514"; Code =:= ~"23P01"
+->
+    {_Type, DefaultMsg} = violation(Code),
+    kura_changeset:add_error(CS, base, DefaultMsg);
 handle_pg_error(CS, Reason) ->
-    kura_changeset:add_error(CS, base, base_message(CS#kura_changeset.schema, Reason)).
+    kura_changeset:add_error(CS, base, base_message(Reason)).
 
-%% The server's text can quote a value, so a schema with redacted fields is
-%% given the error's code and not its message.
-base_message(Schema, Reason) ->
-    case Schema =/= undefined andalso kura_schema:redacted_fields(Schema) =/= [] of
-        true -> coded_error(Reason);
-        false -> format_error(Reason)
-    end.
+%% The server's text can quote a value and a driver may withhold it, so only
+%% an SQLSTATE code is shown.
+base_message(#{code := <<_:5/binary>> = Code}) ->
+    case sqlstate(Code) of
+        true -> <<"database error ", Code/binary>>;
+        false -> ~"database error"
+    end;
+base_message(_Reason) ->
+    ~"database error".
 
-coded_error(#{code := Code}) when is_binary(Code) -> <<"database error ", Code/binary>>;
-coded_error(_Reason) -> ~"database error".
+sqlstate(<<>>) -> true;
+sqlstate(<<C, Rest/binary>>) when C >= $0, C =< $9; C >= $A, C =< $Z -> sqlstate(Rest);
+sqlstate(_Code) -> false.
 
 violation(~"23505") -> {unique, ~"has already been taken"};
 violation(~"23503") -> {foreign_key, ~"does not exist"};
@@ -1347,9 +1374,6 @@ column_field(Schema, Column) ->
         [Field] -> Field;
         _ -> base
     end.
-
-format_error(#{message := Msg}) when is_binary(Msg) -> Msg;
-format_error(Reason) -> iolist_to_binary(io_lib:format("~p", [Reason])).
 
 -doc "Build a log event map from query execution data.".
 -spec build_log_event(module(), iodata(), [term()], term(), integer()) -> map().

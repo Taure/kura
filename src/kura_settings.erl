@@ -8,7 +8,12 @@
 
 -export_type([key/0, flag/0]).
 
--type flag() :: require_tenant | strict_assoc_cast | strict_locks | telemetry_error_detail.
+-type flag() ::
+    require_tenant
+    | strict_assoc_cast
+    | strict_locks
+    | telemetry_error_detail
+    | raw_row_binary_keys.
 -type key() :: flag() | max_page_size | encryption_write_format.
 
 -define(KEYS, [
@@ -17,6 +22,7 @@
     strict_assoc_cast,
     strict_locks,
     telemetry_error_detail,
+    raw_row_binary_keys,
     max_page_size
 ]).
 

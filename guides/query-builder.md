@@ -218,7 +218,7 @@ written into a `#kura_query{}` record by hand is trusted like a fragment.
 
 A lookup reveals which rows share the value, and the ciphertexts in the
 query's parameters are a stable pseudonym of it wherever parameters are
-recorded. See Encryption at rest in the README for what each mode gives
+recorded. See [Encryption at rest](encryption.md) for what each mode gives
 away.
 
 ## SELECT
@@ -396,6 +396,50 @@ combination, whether it was added before or after the second query, and an
 the clause on the second query: it is then parenthesised, as is a second
 query with CTEs or combinations of its own. PostgreSQL runs a parenthesised
 branch; SQLite does not.
+
+## Full-text search
+
+`{Field, matches, Query}` is a full-text search: on PostgreSQL it compiles
+to `to_tsvector(Field) @@ plainto_tsquery($n)`, with the query text bound
+as a parameter (`plainto_tsquery` treats it as plain words, so no query
+syntax is needed or trusted). Requires a backend declaring the
+`full_text_search` capability; on a backend that declares a capability
+model and not that capability the query raises
+`{kura, {unsupported_capability, full_text_search, PoolModule}}` when it is
+compiled. Window functions, vector distances, row locks and `DISTINCT ON`
+are checked the same way (see `kura_capabilities`).
+
+```erlang
+Q = kura_query:where(kura_query:from(article), {body, matches, ~"erlang database"}),
+{ok, Hits} = my_repo:all(Q).
+```
+
+Matching uses the server's `default_text_search_config` for stemming and
+stop-words. For production, add a GIN expression index so the search
+doesn't recompute a `tsvector` per row:
+
+```sql
+CREATE INDEX articles_body_fts ON articles USING gin (to_tsvector('english', body));
+```
+
+## Window functions
+
+Use `over/2` inside `select_expr/2` for `OVER (PARTITION BY ... ORDER BY ...)`
+expressions. The window function is an aggregate (`{count, '*'}`, `{sum, Field}`,
+`{avg, Field}`, `{min, Field}`, `{max, Field}`) or a ranking function
+(`row_number`, `rank`, `dense_rank`).
+
+```erlang
+Q = kura_query:select_expr(kura_query:from(sales), [
+    {category, category},
+    {row_num, kura_query:over(row_number, #{partition_by => [category], order_by => [{amount, desc}]})},
+    {running_total, kura_query:over({sum, amount}, #{partition_by => [category], order_by => [{day, asc}]})}
+]),
+
+{ok, Rows} = my_repo:all(Q).
+```
+
+Requires a backend declaring the `window_functions` capability: PostgreSQL today (SQLite window rendering is planned).
 
 ## Aggregates
 

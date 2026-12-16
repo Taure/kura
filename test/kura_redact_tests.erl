@@ -645,8 +645,7 @@ telemetry_test_() ->
             {"error detail is opt-in, never for a redacted schema", fun t_error_detail/0},
             {"a telemetry_error_detail that is not a boolean shows no detail",
                 fun t_error_detail_not_a_boolean/0},
-            {"a database message is not put on a changeset of a redacting schema",
-                fun t_base_error/0},
+            {"a database message is never put on a changeset, only its code", fun t_base_error/0},
             {"raw SQL is shown as it is unless marked sensitive", fun t_raw_sql/0},
             {"a stream's cursor statement: every value when it filters on one", fun t_stream/0}
         ]}.
@@ -880,7 +879,7 @@ t_base_error() ->
         code => ~"22P02", message => ~"invalid input syntax for type uuid: \"tok-SECRET\""
     },
     kura_test_recording_driver:reply_with([
-        {error, Quoting}, {error, Quoting}, {error, {closed, ~"tok-SECRET"}}, {error, Quoting}
+        {error, Quoting}, {error, Quoting}, {error, {closed, ~"tok-SECRET"}}
     ]),
     {error, #kura_changeset{errors = Inserted}} = kura_repo_worker:insert(
         ?REPO, changeset(#{}, #{email => ~"a@b.c", token => ~"tok-SECRET"})
@@ -894,8 +893,29 @@ t_base_error() ->
         ?REPO, changeset(#{}, #{email => ~"a@b.c", token => ~"tok-SECRET"})
     ),
     ?assertEqual([{base, ~"database error"}], Closed),
-    {error, #kura_changeset{errors = Plain}} = insert_plain(),
-    ?assertEqual([{base, maps:get(message, Quoting)}], Plain).
+    Plain = [
+        {Quoting, ~"database error 22P02"},
+        {{pgsql_error, Quoting}, ~"database error 22P02"},
+        {{pgsql_error, maps:to_list(Quoting)}, ~"database error 22P02"},
+        {#{code => ~"22001", message => ~"redacted"}, ~"database error 22001"},
+        {#{message => ~"tok-SECRET is taken"}, ~"database error"},
+        {{closed, ~"tok-SECRET"}, ~"database error"},
+        {#{code => '22P02', message => ~"tok-SECRET"}, ~"database error"},
+        {#{code => ~"tok-SECRET"}, ~"database error"},
+        {#{code => ~"tok-S"}, ~"database error"},
+        {#{code => ~"22p02"}, ~"database error"},
+        {#{code => ~"23503", message => ~"FOREIGN KEY constraint failed"}, ~"does not exist"},
+        {#{code => ~"23505"}, ~"has already been taken"},
+        {#{code => ~"23514"}, ~"is invalid"},
+        {#{code => ~"23P01"}, ~"violates an exclusion constraint"}
+    ],
+    kura_test_recording_driver:reply_with([{error, Reason} || {Reason, _} <- Plain]),
+    [
+        ?assertEqual({error, [{base, Shown}]}, plain_errors(insert_plain()))
+     || {_Reason, Shown} <- Plain
+    ].
+
+plain_errors({error, #kura_changeset{errors = Errors}}) -> {error, Errors}.
 
 duplicate_error() ->
     #{
