@@ -139,7 +139,11 @@ setup() ->
     ok = kura_migrator:wait_for_pool(?REPO, 5000),
     ok.
 
+%% The name is given back: eunit runs this setup in the process it runs other
+%% modules' tests in, a process holds one name, and kura_pool_tests registers
+%% one of its own.
 cleanup(_) ->
+    true = unregister(?MODULE),
     reset(),
     application:unset_env(kura, ensure_database),
     application:unset_env(kura, migration_lock_retry_interval),

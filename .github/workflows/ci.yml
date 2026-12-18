@@ -76,6 +76,8 @@ jobs:
             image: pgvector/pgvector:0.8.3-pg17@sha256:be400b50812ab2cc908ed78593fda2e51e3b45fe774fa637f1c7b16e68531d95
           - postgres: '18'
             image: pgvector/pgvector:0.8.3-pg18@sha256:c8a919765f2ef63681329fa21021b830cd4d79d1165bdca730dd016014e4da84
+            # The one leg that runs kura_comprehensive_bench_tests.
+            bench: '1'
     runs-on: ubuntu-24.04
     # Steps of its own, not the reusable workflow: that one has jobs that
     # declare write permissions, and GitHub makes the caller grant them even
@@ -94,6 +96,8 @@ jobs:
           KURA_POSTGRES_IMAGE: ${{ matrix.image }}
         run: docker compose -f docker-compose.ci.yml up -d --wait
       - name: EUnit
+        env:
+          KURA_BENCH: ${{ matrix.bench }}
         run: rebar3 eunit
       - name: Common Test
         run: rebar3 ct
