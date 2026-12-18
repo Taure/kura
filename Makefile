@@ -32,7 +32,7 @@ test-bench: test-up
 	$(MAKE) test-down
 
 test-bench-full: test-up
-	rebar3 eunit --module=kura_comprehensive_bench_tests || ($(MAKE) test-down && exit 1)
+	KURA_BENCH=1 rebar3 eunit --module=kura_comprehensive_bench_tests || ($(MAKE) test-down && exit 1)
 	$(MAKE) test-down
 
 test-migration-stress: test-up

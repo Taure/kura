@@ -6,7 +6,15 @@
 %% Test fixture
 %%----------------------------------------------------------------------
 
+%% A benchmark, so it runs only when KURA_BENCH is set: `make test-bench-full`
+%% does that, and so does one PostgreSQL leg in CI.
 comprehensive_bench_test_() ->
+    case os:getenv("KURA_BENCH", "") of
+        "" -> [];
+        _ -> benchmarks()
+    end.
+
+benchmarks() ->
     {setup, fun setup/0, fun teardown/1, fun(_) ->
         [
             %% --- CRUD Basics ---
