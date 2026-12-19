@@ -69,23 +69,32 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
   nanoseconds, is refused as out of range.
 - Insert and update stamp an `inserted_at` or `updated_at` of this type in
   microseconds, both from one clock reading. `soft_delete` stamps a
-  `deleted_at` of this type from its own reading, so it can be a few
-  microseconds before the `updated_at` the same call writes.
-- kura asks the driver for these columns, by name, in microseconds. Every
-  other column of the statement decodes as before, so adding such a field
-  changes nothing else a schema reads. The name is the one the statement
-  gives the column: a renamed column, an alias in `select_expr`, a field of
-  a joined schema, and `min` or `max` over such a field all keep their
-  microseconds. Any other column with the same name as one of them, such as
-  a fragment aliased to it, comes back in microseconds too.
-- A field of this type that arrives as a `calendar:datetime()`, which a
-  driver that ignores the request returns, raises
-  `{kura, {microseconds_not_decoded, Field}}` rather than load a time with
-  its fraction gone.
+  `deleted_at` of this type from its own reading, taken just before the
+  update that writes `updated_at`.
+- kura asks the driver, by name, for the result columns that hold such a
+  value in microseconds. Every other column of the statement decodes as
+  before, so adding such a field changes nothing else a schema reads. The
+  name is the one the statement gives the column: a renamed column, an alias
+  in `select_expr`, a field of a joined schema, and `min` or `max` over such
+  a field all keep their microseconds. A `select_expr` alias that is a field
+  of the schema read is decoded as that field is, whatever the expression.
+  A column of another table with the same name comes back in microseconds
+  too.
+- A field of this type, or an array of them, that arrives as a
+  `calendar:datetime()` raises `{kura, {microseconds_not_decoded, Field}}`
+  rather than load a time with its fraction gone, and so does `min` or `max`
+  over one in `aggregate`. A driver that ignores the request returns one,
+  and so does raw SQL: `kura_db:load_row/2` on the rows of
+  `Repo:query(SQL, Params)` raises for such a field, because nothing asked
+  the driver for microseconds. Read those rows through a query, or select
+  the column as `(EXTRACT(EPOCH FROM col) * 1000000)::bigint`.
 - The backend must declare the `microsecond_timestamps` capability:
   kura_postgres does from the release that declares it, kura_sqlite does
-  not yet. On any other backend the schema's statements raise
+  not yet. On any other backend a statement that reads a schema with such a
+  field, even one that only filters on it or counts, raises
   `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`.
+  A filter binds the integer, which a backend storing the time another way
+  would compare wrongly.
 - A column made by hand with a precision below 6, such as
   `TIMESTAMPTZ(3)`, rounds what it stores.
 
@@ -93,8 +102,15 @@ Both types are `TIMESTAMPTZ`, so switching a field between them changes no
 column. Until rebar3_kura treats them as the same, `rebar3 kura compile`
 writes a `modify_column` for the switch. Keep it: deleting it makes the next
 compile write it again. It runs as an `ALTER COLUMN ... TYPE TIMESTAMPTZ` to
-the type the column already has, which rewrites nothing but takes the
-table's `ACCESS EXCLUSIVE` lock for the moment it runs.
+the type the column already has, which rewrites nothing, but:
+
+- it takes the table's `ACCESS EXCLUSIVE` lock, which waits behind every
+  open transaction on the table while every later query queues behind it,
+  so run it when no long transaction is open;
+- it drops the column's planner statistics, so run `ANALYZE` on the table
+  afterwards;
+- kura's rolling-deploy check reports it as unsafe. List
+  `{modify_column, Column}` in the migration's `safe/0` to say it is not.
 
 ## Custom types
 

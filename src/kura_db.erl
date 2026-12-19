@@ -914,9 +914,12 @@ get_driver_module(RepoMod) ->
 
 -doc """
 Load `Row`, as a driver returned it, into the fields of `SchemaMod`. A
-value `kura_types:load/2` cannot read is kept as it is. No dialect is
-consulted, so a backend's stored forms are not read; kura itself loads
-through the repo.
+value `kura_types:load/2` cannot read is kept as it is, except that a
+`utc_datetime_usec` field, or an array of them, holding a
+`calendar:datetime()` raises `{kura, {microseconds_not_decoded, Field}}`:
+the driver dropped its fraction, which a raw query always does, since
+nothing asked it for microseconds. No dialect is consulted, so a backend's
+stored forms are not read; kura itself loads through the repo.
 """.
 -spec load_row(kura_dialect:table(), map()) -> map().
 load_row(Table, Row) when is_binary(Table) ->
@@ -1051,7 +1054,15 @@ erlang_form(Dialect, Type, V) -> Dialect:load_stored(Type, V).
 %% raised rather than kept, since a seconds tuple there is a lost value.
 load_field(utc_datetime_usec, {{_, _, _}, {_, _, _}}, _Specs, K) ->
     erlang:error({kura, {microseconds_not_decoded, K}});
+load_field({array, utc_datetime_usec}, [_ | _] = V, Specs, K) ->
+    case [E || {{_, _, _}, {_, _, _}} = E <- V] of
+        [] -> loaded_field({array, utc_datetime_usec}, V, Specs, K);
+        [_ | _] -> erlang:error({kura, {microseconds_not_decoded, K}})
+    end;
 load_field(Type, V, Specs, K) ->
+    loaded_field(Type, V, Specs, K).
+
+loaded_field(Type, V, Specs, K) ->
     case Specs of
         #{K := #{context := Context}} -> kura_types:load(Type, V, Context);
         #{} -> kura_types:load(Type, V)

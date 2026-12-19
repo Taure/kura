@@ -104,12 +104,12 @@ start(RepoMod) ->
 -doc "Execute a query and return all matching rows.".
 -spec all(module(), #kura_query{}) -> {ok, [map()]} | {error, term()}.
 all(RepoMod, Query) ->
-    {SQL, Params, #{shown := Mode, source := Source, microsecond_columns := Exact}} =
+    {SQL, Params, #{shown := Mode, source := Source, microsecond_columns := UsecColumns}} =
         kura_query_compiler:statement(RepoMod, scope_read(Query)),
 
     Schema = Query#kura_query.from,
     Shown = kura_redact:shown(Mode, Params),
-    case kura_db:query(RepoMod, SQL, Params, Shown, Source, {columns, Exact}) of
+    case kura_db:query(RepoMod, SQL, Params, Shown, Source, {columns, UsecColumns}) of
         #{command := select, rows := Rows} ->
             Loaded = kura_db:load_rows(RepoMod, Schema, Rows),
             case Query#kura_query.preloads of
@@ -228,14 +228,20 @@ aggregate(RepoMod, Query, {Agg, Field}) ->
     },
     {SQL, Params} = kura_query_compiler:to_sql(RepoMod, scope_read(AggQ)),
     Shown = kura_redact:query_params(AggQ, Params),
-    Exact = {columns, kura_query_compiler:microsecond_columns(AggQ)},
-    case
-        kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(AggQ#kura_query.from), Exact)
-    of
-        #{rows := [Row]} -> {ok, maps:get(Agg, Row)};
+    UsecColumns = kura_query_compiler:microsecond_columns(AggQ),
+    Source = kura_db:source_name(AggQ#kura_query.from),
+    case kura_db:query(RepoMod, SQL, Params, Shown, Source, {columns, UsecColumns}) of
+        #{rows := [Row]} -> {ok, aggregated(maps:get(Agg, Row), UsecColumns, Field)};
         #{rows := []} -> {ok, nil};
         {error, _} = Err -> Err
     end.
+
+%% min or max over a microsecond field is never loaded through the schema, so
+%% a seconds tuple, from a driver that ignored the request, is caught here.
+aggregated({{_, _, _}, {_, _, _}}, [_ | _], Field) ->
+    erlang:error({kura, {microseconds_not_decoded, Field}});
+aggregated(Value, _UsecColumns, _Field) ->
+    Value.
 
 -doc """
 Run an aggregate with a default value when the result is nil/null.

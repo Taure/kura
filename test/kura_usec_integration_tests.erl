@@ -36,7 +36,9 @@ usec_test_() ->
             {"only the named columns of a select are microseconds", fun t_select_expr/0},
             {"an alias, a min and a joined field keep microseconds", fun t_alias/0},
             {"a renamed microsecond column", fun t_renamed/0},
-            {"a microsecond field read as seconds raises", fun t_seconds_raise/0}
+            {"a microsecond field read as seconds raises", fun t_seconds_raise/0},
+            {"a fragment aliased to a microsecond field", fun t_fragment_alias/0},
+            {"each named column is one the statement returns", fun t_named_columns/0}
         ]
     end}.
 
@@ -285,6 +287,48 @@ t_seconds_raise() ->
     ?assertError(
         {kura, {microseconds_not_decoded, _}}, kura_db:load_row(?SCHEMA, Raw)
     ).
+
+t_fragment_alias() ->
+    {ok, #{id := Id}} = insert(),
+    Q = kura_query:where(kura_query:from(?SCHEMA), {id, '=', Id}),
+    {ok, [Row]} = kura_test_repo:all(
+        kura_query:select_expr(Q, [{occurred_at, {fragment, ~"occurred_at", []}}, {s, seen_at}])
+    ),
+    ?assertEqual(?MICROS, maps:get(occurred_at, Row)),
+    ?assertEqual(?SEEN, maps:get(s, Row)).
+
+%% The compiler names result columns as the dialect writes them; a name that
+%% matched no column would leave that value in seconds.
+t_named_columns() ->
+    {ok, #{id := Id}} = insert(),
+    {ok, _} = kura_test_repo:insert(
+        kura_changeset:cast(?RENAMED, #{}, #{id => Id, occurred_at => ?MICROS}, [id, occurred_at])
+    ),
+    Usec = kura_query:where(kura_query:from(?SCHEMA), {id, '=', Id}),
+    Renamed = kura_query:where(kura_query:from(?RENAMED), {id, '=', Id}),
+    Joined = kura_query:join(Renamed, inner, ?SCHEMA, {id, id}),
+    Queries = [
+        Usec,
+        Renamed,
+        Joined,
+        Renamed#kura_query{select = [occurred_at]},
+        Joined#kura_query{select = [id, moments, inserted_at]},
+        Usec#kura_query{select = [{min, occurred_at}]},
+        kura_query:select_expr(Joined, [{at, occurred_at}, {ms, moments}]),
+        kura_query:select_expr(Usec, [{w, kura_query:over({max, occurred_at}, #{})}])
+    ],
+    [
+        begin
+            {SQL, Params} = kura_query_compiler:to_sql(kura_test_repo, Q),
+            {ok, [Row]} = kura_test_repo:query(iolist_to_binary(SQL), Params),
+            Keys = [key(K) || K <- maps:keys(Row)],
+            ?assertEqual([], kura_query_compiler:microsecond_columns(Q) -- Keys)
+        end
+     || Q <- Queries
+    ].
+
+key(K) when is_atom(K) -> atom_to_binary(K);
+key(K) -> K.
 
 t_raw() ->
     {ok, #{id := Id}} = insert(),

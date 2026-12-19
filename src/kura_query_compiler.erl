@@ -87,9 +87,22 @@ to_sql(RepoMod, Query) ->
 check_capabilities(RepoMod, Query) ->
     case kura_repo:settings(RepoMod) of
         #{pool_module := PoolMod} when is_atom(PoolMod) ->
-            kura_capabilities:check_query(PoolMod, Query);
+            ok = kura_capabilities:check_query(PoolMod, Query),
+            microseconds_declared(PoolMod, Query);
         _ ->
             ok
+    end.
+
+%% Whether or not it returns one, a query that reads a schema with a
+%% utc_datetime_usec field needs the capability: a filter on the field binds
+%% an integer, which a backend storing the time another way compares wrongly.
+-spec microseconds_declared(module(), #kura_query{}) -> ok.
+microseconds_declared(PoolMod, Query) ->
+    case
+        [S || {_Role, S} <- kura_query:sources(Query), kura_schema:microsecond_columns(S) =/= []]
+    of
+        [] -> ok;
+        [_ | _] -> kura_capabilities:check_declared(PoolMod, microsecond_timestamps)
     end.
 
 %% Compiles without the distance and encrypted checks; every caller has
@@ -184,11 +197,12 @@ not have is looked for in the joined schemas.
 -spec microsecond_columns(#kura_query{}) -> [binary()].
 microsecond_columns(#kura_query{from = From, select = []}) ->
     kura_schema:microsecond_columns(From);
-microsecond_columns(#kura_query{select = {exprs, Exprs}} = Query) ->
+microsecond_columns(#kura_query{from = From, select = {exprs, Exprs}} = Query) ->
     Types = selectable_types(Query),
+    Loaded = schema_types(From),
     lists:usort([
         atom_to_binary(Alias)
-     || {Alias, Expr} <- Exprs, is_atom(Alias), microsecond_expr(Expr, Types)
+     || {Alias, Expr} <- Exprs, is_atom(Alias), microsecond_alias(Alias, Expr, Loaded, Types)
     ]);
 microsecond_columns(#kura_query{from = From, select = Fields} = Query) when is_list(Fields) ->
     Types = selectable_types(Query),
@@ -215,6 +229,13 @@ selected_column(Field, From) ->
         #{Field := Column} -> Column;
         _ -> atom_to_binary(Field)
     end.
+
+%% An alias the from schema has as a field is loaded as that field, so it is
+%% read in microseconds exactly when that field is.
+microsecond_alias(Alias, _Expr, Loaded, _Types) when is_map_key(Alias, Loaded) ->
+    microsecond_field(Alias, Loaded);
+microsecond_alias(_Alias, Expr, _Loaded, Types) ->
+    microsecond_expr(Expr, Types).
 
 microsecond_expr(Field, Types) when is_atom(Field) ->
     microsecond_field(Field, Types);

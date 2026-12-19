@@ -152,6 +152,15 @@ to_sql_cached_replaces_an_entry_it_cannot_read_test_() ->
                 maps:put(tenant_scoped, [users | kura_test_typing:ill_typed(orders)], ?FACTS)
             }},
             {"SQL that is not a binary", {"PRE_BAKED_SQL", [], ?FACTS}},
+            {"no microsecond_columns", {
+                ~"PRE_BAKED_SQL", [], maps:remove(microsecond_columns, ?FACTS)
+            }},
+            {"microsecond_columns that is not a list", {
+                ~"PRE_BAKED_SQL", [], maps:put(microsecond_columns, nope, ?FACTS)
+            }},
+            {"microsecond_columns holding no name", {
+                ~"PRE_BAKED_SQL", [], maps:put(microsecond_columns, [at], ?FACTS)
+            }},
             {"a template that is not a list", {~"PRE_BAKED_SQL", {}, ?FACTS}},
             {"no facts", {~"PRE_BAKED_SQL", []}},
             {"an atom", cached}
@@ -968,6 +977,9 @@ microsecond_columns_test_() ->
     Usec = kura_query:from(kura_test_usec_schema),
     Renamed = kura_query:from(kura_test_usec_renamed_schema),
     Joined = kura_query:join(Renamed, inner, kura_test_usec_schema, {id, id}),
+    Other = kura_query:join(
+        kura_query:from(kura_test_vector_schema), inner, kura_test_usec_renamed_schema, {id, id}
+    ),
     Columns = fun kura_query_compiler:microsecond_columns/1,
     [
         ?_assertEqual(
@@ -985,5 +997,28 @@ microsecond_columns_test_() ->
         ),
         ?_assertEqual([~"ms"], Columns(kura_query:select_expr(Joined, [{ms, moments}]))),
         ?_assertEqual([~"occurred"], Columns(Joined)),
-        ?_assertEqual([], Columns(kura_query:from(~"usec_events")))
+        ?_assertEqual([], Columns(kura_query:from(~"usec_events"))),
+        ?_assertEqual(
+            [~"occurred_at"],
+            Columns(kura_query:select_expr(Usec, [{occurred_at, {fragment, ~"now()", []}}]))
+        ),
+        ?_assertEqual([], Columns(kura_query:select_expr(Usec, [{seen_at, occurred_at}]))),
+        ?_assertEqual(
+            [~"occurred_at"], Columns(kura_query:select_expr(Usec, [{occurred_at, seen_at}]))
+        ),
+        ?_assertEqual([], Columns(kura_query:select_expr(Usec, [{n, {fragment, ~"1", []}}]))),
+        ?_assertEqual(
+            [~"w"], Columns(kura_query:select_expr(Usec, [{w, {over, {min, occurred_at}, #{}}}]))
+        ),
+        ?_assertEqual(
+            [~"w"], Columns(kura_query:select_expr(Usec, [{w, {over, {max, occurred_at}, #{}}}]))
+        ),
+        ?_assertEqual(
+            [], Columns(kura_query:select_expr(Usec, [{w, {over, {max, seen_at}, #{}}}]))
+        ),
+        ?_assertEqual([~"min"], Columns(Usec#kura_query{select = [{min, occurred_at}]})),
+        ?_assertEqual([], Columns(Usec#kura_query{select = [{count, occurred_at}]})),
+        ?_assertEqual([~"moments"], Columns(Joined#kura_query{select = [moments]})),
+        ?_assertEqual([~"occurred_at"], Columns(Other#kura_query{select = [id, occurred_at]})),
+        ?_assertEqual([~"at"], Columns(kura_query:select_expr(Other, [{at, occurred_at}])))
     ].

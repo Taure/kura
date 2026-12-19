@@ -49,9 +49,11 @@ cares about:
 - `microsecond_timestamps`: `utc_datetime_usec` fields. The backend stores a
   timestamp to the microsecond, and its driver honours
   `microsecond_columns` (see `t:kura_driver:opts/0`). Every
-  backend must declare it, whatever its model: a schema with such a field
+  backend must declare it, whatever its model: a statement that reads or
+  writes a schema with such a field, including one that only filters on it,
   raises `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`
-  on a backend that does not, rather than store the integer as something else
+  on a backend that does not, rather than store or compare the integer as
+  something else
 
 A module that does not implement `capabilities/0` is treated as having
 the empty capability set. Anything it does support is opaque to kura.

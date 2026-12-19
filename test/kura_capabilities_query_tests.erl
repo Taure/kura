@@ -238,12 +238,24 @@ an_unknown_model_is_named_test_() ->
 
 microsecond_fields_need_the_declaration_test_() ->
     Usec = kura_query:from(kura_test_usec_schema),
+    Expiring = kura_query:where(Usec, {occurred_at, '>', 1797667200000000}),
+    Reads = [
+        fun() -> kura_repo_worker:all(?REPO, Usec) end,
+        fun() -> kura_repo_worker:all(?REPO, kura_query:select(Expiring, [id])) end,
+        fun() -> kura_repo_worker:count(?REPO, Expiring) end,
+        fun() -> kura_repo_worker:exists(?REPO, Expiring) end,
+        fun() -> kura_repo_worker:aggregate(?REPO, Expiring, {max, id}) end,
+        fun() ->
+            kura_repo_worker:all(
+                ?REPO,
+                kura_query:where(from(), {id, in, {subquery, kura_query:select(Expiring, [id])}})
+            )
+        end
+    ],
     [
         with_pool(#{pool_module => Pool}, [
-            ?_assertError(
-                {kura, {unsupported_capability, microsecond_timestamps, Pool}},
-                kura_repo_worker:all(?REPO, Usec)
-            )
+            ?_assertError({kura, {unsupported_capability, microsecond_timestamps, Pool}}, Read())
+         || Read <- Reads
         ])
      || Pool <- [?UNDATED, ?CURRENT]
     ].

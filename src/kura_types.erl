@@ -1228,8 +1228,8 @@ instant(Date, Clock, Fraction, Offset) ->
 
 %% A fraction belongs to the seconds, so HH:MM.f is refused.
 fraction(Clock, Frac) ->
-    case length(binary:matches(Clock, ~":")) of
-        2 -> fraction(Frac);
+    case binary:matches(Clock, ~":") of
+        [_, _] -> fraction(Frac);
         _ -> {error, ~"is not a valid datetime"}
     end.
 
