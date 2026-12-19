@@ -24,7 +24,14 @@ usec_test_() ->
             {"max of each kind of field", fun t_aggregate/0},
             {"stream reads microseconds", fun t_stream/0},
             {"delete returning keeps microseconds", fun t_delete/0},
-            {"raw SQL still decodes timestamps as tuples", fun t_raw/0}
+            {"raw SQL still decodes timestamps as tuples", fun t_raw/0},
+            {"count of a seconds field is a count", fun t_count/0},
+            {"max of naive and time fields", fun t_aggregate_seconds/0},
+            {"soft_delete stamps microseconds", fun t_soft_delete/0},
+            {"the sandbox reads microseconds", fun t_sandbox/0},
+            {"a cursor tells rows of one second apart", fun t_cursor/0},
+            {"delete_all on a microsecond value", fun t_delete_all/0},
+            {"only the named columns of a select are microseconds", fun t_select_expr/0}
         ]
     end}.
 
@@ -42,7 +49,8 @@ setup() ->
         "  day_time TIME,"
         "  moments TIMESTAMPTZ[],"
         "  inserted_at TIMESTAMPTZ,"
-        "  updated_at TIMESTAMPTZ"
+        "  updated_at TIMESTAMPTZ,"
+        "  deleted_at TIMESTAMPTZ"
         ")",
         []
     ),
@@ -157,6 +165,75 @@ t_delete() ->
     {ok, Deleted} = kura_test_repo:delete(CS),
     ?assertEqual(?MICROS, maps:get(occurred_at, Deleted)),
     ?assertEqual(?SEEN, maps:get(seen_at, Deleted)).
+
+t_count() ->
+    {ok, _} = insert(),
+    {ok, N} = kura_repo_worker:aggregate(
+        kura_test_repo, kura_query:from(?SCHEMA), {count, seen_at}
+    ),
+    ?assert(is_integer(N) andalso N > 0).
+
+t_aggregate_seconds() ->
+    {ok, _} = insert(),
+    From = kura_query:from(?SCHEMA),
+    ?assertEqual(
+        {ok, {{2026, 12, 19}, {8, 0, 0}}},
+        kura_repo_worker:aggregate(kura_test_repo, From, {max, local_at})
+    ),
+    ?assertEqual(
+        {ok, {10, 11, 12}}, kura_repo_worker:aggregate(kura_test_repo, From, {max, day_time})
+    ).
+
+t_soft_delete() ->
+    {ok, Row} = insert(),
+    Before = os:system_time(microsecond),
+    {ok, Deleted} = kura_repo_worker:soft_delete(
+        kura_test_repo, kura_changeset:cast(?SCHEMA, Row, #{}, [])
+    ),
+    At = maps:get(deleted_at, Deleted),
+    ?assert(is_integer(At)),
+    ?assert(At >= Before).
+
+t_sandbox() ->
+    kura_sandbox:start(),
+    kura_sandbox:checkout(kura_test_repo),
+    try
+        {ok, #{id := Id}} = insert(),
+        {ok, Row} = kura_test_repo:get(?SCHEMA, Id),
+        ?assertEqual(?MICROS, maps:get(occurred_at, Row)),
+        ?assertEqual(?SEEN, maps:get(seen_at, Row))
+    after
+        kura_sandbox:checkin(kura_test_repo)
+    end.
+
+t_cursor() ->
+    Base = ?MICROS + 5000000000,
+    [{ok, _} = insert(#{occurred_at => Base + N}) || N <- [1, 2, 3]],
+    Q = kura_query:where(kura_query:from(?SCHEMA), {occurred_at, '>=', Base}),
+    Opts = #{cursor_field => occurred_at, limit => 1},
+    {ok, #{entries := [First]} = Page} = kura_paginator:cursor_paginate(kura_test_repo, Q, Opts),
+    ?assertEqual(Base + 1, maps:get(occurred_at, First)),
+    {ok, #{entries := [Second]}} = kura_paginator:cursor_paginate(
+        kura_test_repo, Q, Opts#{'after' => maps:get(end_cursor, Page)}
+    ),
+    ?assertEqual(Base + 2, maps:get(occurred_at, Second)).
+
+t_delete_all() ->
+    Base = ?MICROS + 9000000000,
+    {ok, _} = insert(#{occurred_at => Base}),
+    {ok, _} = insert(#{occurred_at => Base + 1}),
+    Q = kura_query:where(kura_query:from(?SCHEMA), {occurred_at, '=', Base + 1}),
+    ?assertEqual({ok, 1}, kura_test_repo:delete_all(Q)).
+
+t_select_expr() ->
+    {ok, #{id := Id}} = insert(),
+    Q = kura_query:select_expr(
+        kura_query:where(kura_query:from(?SCHEMA), {id, '=', Id}),
+        [{occurred_at, occurred_at}, {seen, seen_at}]
+    ),
+    {ok, [Row]} = kura_test_repo:all(Q),
+    ?assertEqual(?MICROS, maps:get(occurred_at, Row)),
+    ?assertEqual(?SEEN, maps:get(seen, Row)).
 
 t_raw() ->
     {ok, #{id := Id}} = insert(),

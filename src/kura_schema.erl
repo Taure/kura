@@ -100,7 +100,7 @@ ignored.
     encryption_specs/1,
     field_specs/1,
     load_plan/1,
-    microseconds/1,
+    microsecond_columns/1,
     column_map/1,
     renamed_columns/1,
     fields_by_column/1,
@@ -349,17 +349,25 @@ encryption_specs(Mod) when is_atom(Mod) ->
 field_specs(Mod) ->
     cache({kura_schema, field_specs, Mod}, fun() -> {field_types(Mod), encryption_specs(Mod)} end).
 
+%% The columns of `Mod`'s utc_datetime_usec fields, which a statement read
+%% through it asks the driver to decode in microseconds.
 -doc false.
--spec microseconds(kura_dialect:table()) -> boolean().
-microseconds(Table) when is_binary(Table) ->
-    false;
-microseconds(Mod) ->
+-spec microsecond_columns(kura_dialect:table()) -> [binary()].
+microsecond_columns(Table) when is_binary(Table) ->
+    [];
+microsecond_columns(Mod) ->
     case load_plan(Mod) of
         undefined ->
-            false;
+            [];
         {Types, _Specs, _ByColumn} ->
-            cache({kura_schema, microseconds, Mod}, fun() ->
-                lists:any(fun microsecond_type/1, maps:values(Types))
+            cache({kura_schema, microsecond_columns, Mod}, fun() ->
+                Columns = column_map(Mod),
+                [
+                    Column
+                 || Field := Type <- Types,
+                    microsecond_type(Type),
+                    #{Field := Column} <- [Columns]
+                ]
             end)
     end.
 

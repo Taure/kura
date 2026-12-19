@@ -16,5 +16,6 @@ fields() ->
         #kura_field{name = day_time, type = time},
         #kura_field{name = moments, type = {array, utc_datetime_usec}},
         #kura_field{name = inserted_at, type = utc_datetime_usec},
-        #kura_field{name = updated_at, type = utc_datetime}
+        #kura_field{name = updated_at, type = utc_datetime},
+        #kura_field{name = deleted_at, type = utc_datetime_usec}
     ].

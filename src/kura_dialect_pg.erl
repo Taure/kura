@@ -294,8 +294,6 @@ exact_cast_form(Type, Value) when Type =:= utc_datetime; Type =:= naive_datetime
         [_Date, Time] -> exact_time(Time);
         _ -> false
     end;
-exact_cast_form(utc_datetime_usec, _Value) ->
-    true;
 exact_cast_form(time, Value) ->
     exact_time(Value);
 exact_cast_form(Type, Value) when

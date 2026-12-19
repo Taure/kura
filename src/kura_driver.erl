@@ -52,11 +52,12 @@ Driver-specific options. The minato driver honors `decode_opts` and
 on the server. Other drivers may ignore unknown keys or define their
 own.
 
-kura sends `datetime_format => microseconds` for a statement read through
-a schema with a `utc_datetime_usec` field. The driver then returns every
-timestamp of the statement as an integer of microseconds since the Unix
-epoch and every time as microseconds since midnight. A driver that cannot
-must not declare the `microsecond_timestamps` capability.
+kura sends `microsecond_columns`, a list of column names, for a statement
+read through a schema with a `utc_datetime_usec` field. The driver returns
+those columns' timestamps as integers of microseconds since the Unix epoch,
+and every other column as it would without the option. A backend whose
+driver cannot leaves `microsecond_timestamps` out of its pool module's
+capabilities.
 """.
 -type opts() :: map().
 

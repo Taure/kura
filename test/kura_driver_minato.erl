@@ -415,7 +415,9 @@ answered({error, Reason}) -> {error, Reason}.
 -spec decoding(map()) -> map().
 decoding(Opts) ->
     Decode = maps:get(decode_opts, Opts, ?DEFAULT_DECODE_OPTS),
-    Carried = maps:with([timeout, uuid_format, datetime_format, numeric_format], Opts),
+    Carried = maps:with(
+        [timeout, uuid_format, datetime_format, microsecond_columns, numeric_format], Opts
+    ),
     Carried#{
         return_rows_as_maps => lists:member(return_rows_as_maps, Decode),
         column_name_as_atom => lists:member(column_name_as_atom, Decode),

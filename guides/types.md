@@ -56,29 +56,35 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
 ```erlang
 #kura_field{name = occurred_at, type = utc_datetime_usec}
 
-{ok, 1797667200123456} =
-    kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.123456+01:00").
-Text = calendar:system_time_to_rfc3339(Micros, [{unit, microsecond}, {offset, "Z"}]).
+{ok, Micros} = kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.123456+01:00"),
+1797667200123456 = Micros,
+"2026-12-19T08:00:00.123456Z" =
+    calendar:system_time_to_rfc3339(Micros, [{unit, microsecond}, {offset, "Z"}]).
 ```
 
 - Cast takes the integer, a `calendar:datetime()`, or ISO 8601 text with at
-  most six fraction digits. More digits are refused rather than rounded.
-  An integer is read as microseconds: a count of seconds is a time in
-  January 1970.
-- Insert stamps an `inserted_at` or `updated_at` of this type in
-  microseconds, from the same clock reading as its other timestamps.
-- A schema with such a field reads every timestamp of its statements in
-  microseconds and gives the fields that keep seconds their tuples, as
-  before. A column the schema does not type, such as a select expression,
-  comes back as the integer. Raw SQL is unchanged.
-- The backend must declare the `microsecond_timestamps` capability, which
-  kura_postgres does; on any other the schema's statements raise
+  most six fraction digits, in the years 1 to 9999. More digits are refused
+  rather than rounded. An integer is read as microseconds: a count of
+  seconds is a time in January 1970, and `erlang:system_time()`, in
+  nanoseconds, is refused as out of range.
+- Insert and update stamp an `inserted_at` or `updated_at` of this type,
+  and `soft_delete` a `deleted_at`, in microseconds, from the same clock
+  reading as the record's other timestamps.
+- kura asks the driver for these columns, by name, in microseconds. Every
+  other column of the statement decodes as before, so adding such a field
+  changes nothing else a schema reads. A column of another table, or a
+  select expression, with the same name as one of them comes back in
+  microseconds too.
+- The backend must declare the `microsecond_timestamps` capability:
+  kura_postgres does from the release that declares it, kura_sqlite does
+  not yet. On any other backend the schema's statements raise
   `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`.
 - A column made by hand with a precision below 6, such as
   `TIMESTAMPTZ(3)`, rounds what it stores.
 
-Switching a field between `utc_datetime` and `utc_datetime_usec` needs no
-migration: both are `TIMESTAMPTZ`.
+Both types are `TIMESTAMPTZ`, so switching a field between them changes no
+column. Until rebar3_kura treats them as the same, `rebar3 kura compile`
+writes a `modify_column` for the switch: delete it from the migration.
 
 ## Custom types
 

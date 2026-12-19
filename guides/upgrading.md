@@ -15,10 +15,8 @@ from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
   timestamps](types.md#microsecond-timestamps). It needs a backend that
   declares `microsecond_timestamps`: a kura_postgres release that declares
   it, and no kura_sqlite release yet.
-- A driver that is asked for `datetime_format => microseconds` returns
-  timestamps and times as integers, and `kura_types:load/2` reads an integer
-  into the tuple of a `utc_datetime`, `naive_datetime` or `time` field, and
-  of a `{custom, Mod}` field whose `pg_type/0` is a timestamp or time.
+- A backend's driver receives `microsecond_columns`, the column names to
+  decode in microseconds. See `t:kura_driver:opts/0`.
 
 ## After 2.32.0
 

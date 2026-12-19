@@ -48,7 +48,7 @@ cares about:
 - `prepared_statements`: server-side prepared statements
 - `microsecond_timestamps`: `utc_datetime_usec` fields. The backend stores a
   timestamp to the microsecond, and its driver honours
-  `datetime_format => microseconds` (see `t:kura_driver:opts/0`). Every
+  `microsecond_columns` (see `t:kura_driver:opts/0`). Every
   backend must declare it, whatever its model: a schema with such a field
   raises `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`
   on a backend that does not, rather than store the integer as something else

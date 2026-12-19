@@ -228,8 +228,9 @@ aggregate(RepoMod, Query, {Agg, Field}) ->
     {SQL, Params} = kura_query_compiler:to_sql(RepoMod, scope_read(AggQ)),
     Shown = kura_redact:query_params(AggQ, Params),
     Schema = AggQ#kura_query.from,
-    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(Schema), Schema) of
-        #{rows := [Row]} -> {ok, aggregated(Schema, Field, maps:get(Agg, Row))};
+    Exact = {columns, microsecond_result(Schema, Agg, Field)},
+    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(Schema), Exact) of
+        #{rows := [Row]} -> {ok, maps:get(Agg, Row)};
         #{rows := []} -> {ok, nil};
         {error, _} = Err -> Err
     end.
@@ -265,20 +266,16 @@ count(RepoMod, Query) ->
         {error, _} = Err -> Err
     end.
 
-%% The min or max of a field that keeps seconds comes back in microseconds
-%% when the schema has a utc_datetime_usec field.
-aggregated(Schema, Field, V) when is_integer(V), is_atom(Schema), is_atom(Field) ->
-    case kura_schema:microseconds(Schema) andalso kura_schema:field_types(Schema) of
-        #{Field := Type} when Type =:= utc_datetime; Type =:= naive_datetime; Type =:= time ->
-            case kura_types:load(Type, V) of
-                {ok, Loaded} -> Loaded;
-                {error, _} -> V
-            end;
-        _ ->
-            V
+%% The min or max of a utc_datetime_usec field is one, in microseconds.
+microsecond_result(Schema, Agg, Field) when
+    (Agg =:= min orelse Agg =:= max), is_atom(Schema), is_atom(Field)
+->
+    case kura_schema:is_schema(Schema) andalso kura_schema:field_types(Schema) of
+        #{Field := utc_datetime_usec} -> [atom_to_binary(Agg)];
+        _ -> []
     end;
-aggregated(_Schema, _Field, V) ->
-    V.
+microsecond_result(_Schema, _Agg, _Field) ->
+    [].
 
 -doc """
 Soft-delete a record by setting `deleted_at` to the current timestamp.
@@ -500,7 +497,8 @@ do_delete_all(RepoMod, Query) ->
     {SQL, Params} = kura_query_compiler:delete_all(RepoMod, Q1),
 
     Shown = kura_redact:query_params(Q1, Params),
-    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(Q1#kura_query.from)) of
+    Schema = Q1#kura_query.from,
+    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(Schema), Schema) of
         #{command := delete, num_rows := Count} -> {ok, Count};
         {error, _} = Err -> Err
     end.

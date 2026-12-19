@@ -43,6 +43,16 @@ local_changes("kura_driver_minato.erl") ->
         },
         {
             ~"""
+                Carried = maps:with(
+                    [timeout, uuid_format, datetime_format, microsecond_columns, numeric_format], Opts
+                ),
+            """,
+            ~"""
+                Carried = maps:with([timeout, uuid_format, datetime_format, numeric_format], Opts),
+            """
+        },
+        {
+            ~"""
                 case Config of
                     #{password := Password} -> Base#{password => binary(Password)};
                     #{} -> Base

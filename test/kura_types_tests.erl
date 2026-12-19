@@ -914,21 +914,38 @@ dump_and_load_utc_datetime_usec_test_() ->
         ?_assertEqual(~"TIMESTAMPTZ", kura_types:to_pg_type(utc_datetime_usec))
     ].
 
-load_seconds_types_from_microseconds_test_() ->
+utc_datetime_usec_range_and_length_test_() ->
+    Long = <<"2026-12-19T", (binary:copy(~":", 100000))/binary, ".1">>,
     [
         ?_assertEqual(
-            {ok, {{2026, 12, 19}, {8, 0, 0}}}, kura_types:load(utc_datetime, ?USEC)
+            {ok, -62135596800000000}, kura_types:cast(utc_datetime_usec, ~"0001-01-01T00:00:00Z")
         ),
         ?_assertEqual(
-            {ok, {{2026, 12, 19}, {8, 0, 0}}}, kura_types:load(naive_datetime, ?USEC)
+            {ok, 253402300799999999},
+            kura_types:cast(utc_datetime_usec, ~"9999-12-31T23:59:59.999999Z")
         ),
-        ?_assertEqual({ok, {{1969, 12, 31}, {23, 59, 59}}}, kura_types:load(utc_datetime, -1)),
-        ?_assertEqual({ok, {1, 2, 3}}, kura_types:load(time, 3723000001)),
-        ?_assertEqual({ok, {24, 0, 0}}, kura_types:load(time, 86400000000)),
-        ?_assertMatch({error, _}, kura_types:load(time, -1)),
         ?_assertEqual(
-            {ok, {{2026, 12, 19}, {8, 0, 0}}},
-            kura_types:load({custom, kura_test_stamp_type}, ?USEC)
+            {error, ~"is out of range"},
+            kura_types:cast(utc_datetime_usec, ~"9999-12-31T23:59:59.999999-01:00")
         ),
+        ?_assertEqual({error, ~"is out of range"}, kura_types:cast(utc_datetime_usec, 1 bsl 100)),
+        ?_assertEqual(
+            {error, ~"is out of range"}, kura_types:cast(utc_datetime_usec, erlang:system_time())
+        ),
+        ?_assertEqual({error, ~"is out of range"}, kura_types:dump(utc_datetime_usec, 1 bsl 100)),
+        ?_assertEqual(
+            {error, ~"is not a valid datetime"}, kura_types:cast(utc_datetime_usec, Long)
+        ),
+        ?_assertEqual({error, ~"is not a valid datetime"}, kura_types:cast(utc_datetime, Long)),
+        ?_assertEqual(
+            {error, ~"is not a valid time"}, kura_types:cast(time, binary:copy(~":", 100))
+        )
+    ].
+
+load_keeps_integers_out_of_seconds_types_test_() ->
+    [
+        ?_assertMatch({error, _}, kura_types:load(utc_datetime, ?USEC)),
+        ?_assertMatch({error, _}, kura_types:load(naive_datetime, ?USEC)),
+        ?_assertMatch({error, _}, kura_types:load(time, 3723000001)),
         ?_assertEqual({ok, 1999}, kura_types:load({custom, kura_test_money_type}, 1999))
     ].

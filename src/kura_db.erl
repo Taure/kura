@@ -97,35 +97,26 @@ query(RepoMod, SQL, Params, Shown) ->
 query(RepoMod, SQL, Params, Shown, Source) ->
     run(RepoMod, SQL, Params, Shown, Source, #{}).
 
-%% As query/5, for a statement whose rows are read through `Schema`. A schema
-%% with a utc_datetime_usec field has its statements decode every timestamp
-%% and time as an integer of microseconds, which kura_types:load/2 reads back
-%% into the tuple of a field that keeps seconds. A column the schema does not
-%% type, such as a select expression, keeps the integer.
+%% As query/5, for a statement whose rows are read through `Schema`, or whose
+%% `Columns` hold microseconds. The driver decodes the columns of
+%% utc_datetime_usec fields in microseconds and every other column as before.
 -doc false.
--spec query(module(), iodata(), [term()], shown(), source(), kura_dialect:table()) ->
+-spec query(
+    module(), iodata(), [term()], shown(), source(), kura_dialect:table() | {columns, [binary()]}
+) ->
     map() | {error, term()}.
+query(RepoMod, SQL, Params, Shown, Source, {columns, Columns}) ->
+    run(RepoMod, SQL, Params, Shown, Source, decoding(RepoMod, Columns));
 query(RepoMod, SQL, Params, Shown, Source, Schema) ->
-    run(RepoMod, SQL, Params, Shown, Source, decoding(RepoMod, Schema)).
+    Columns = kura_schema:microsecond_columns(Schema),
+    run(RepoMod, SQL, Params, Shown, Source, decoding(RepoMod, Columns)).
 
--doc false.
--spec decoding(module(), kura_dialect:table()) -> kura_driver:opts().
-decoding(RepoMod, Schema) ->
-    case kura_schema:microseconds(Schema) of
-        true ->
-            ok = microseconds_declared(RepoMod),
-            #{datetime_format => microseconds};
-        false ->
-            #{}
-    end.
-
-microseconds_declared(RepoMod) ->
-    case kura_repo:settings(RepoMod) of
-        #{pool_module := PoolMod} when is_atom(PoolMod) ->
-            kura_capabilities:check_declared(PoolMod, microsecond_timestamps);
-        _ ->
-            ok
-    end.
+-spec decoding(module(), [binary()]) -> kura_driver:opts().
+decoding(_RepoMod, []) ->
+    #{};
+decoding(RepoMod, Columns) ->
+    ok = kura_capabilities:check_declared(get_pool_module(RepoMod), microsecond_timestamps),
+    #{microsecond_columns => Columns}.
 
 run(RepoMod, SQL, Params, Shown, Source, Decoding) ->
     Pool = get_pool(RepoMod),
