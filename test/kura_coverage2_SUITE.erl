@@ -2,6 +2,7 @@
 
 -include_lib("common_test/include/ct.hrl").
 -include_lib("stdlib/include/assert.hrl").
+-include_lib("proctor/include/wait.hrl").
 -include("kura.hrl").
 
 -define(REPO, kura_test_repo).
@@ -682,7 +683,7 @@ sandbox_allowed_lookup_miss(_Config) ->
     kura_sandbox:start(),
     Pool = maps:get(pool, kura_repo:config(kura_test_repo)),
     FakePid = spawn(fun() -> ok end),
-    timer:sleep(50),
+    ?wait_until(not is_process_alive(FakePid), 1000),
     ets:insert(kura_sandbox_registry, {{Pool, self(), allowed}, FakePid}),
     ?assertError({kura_sandbox, owner_not_checked_out}, kura_sandbox:get_conn(Pool)),
     ets:delete(kura_sandbox_registry, {Pool, self(), allowed}).

@@ -1,6 +1,7 @@
 -module(kura_resilience_tests).
 
 -include_lib("eunit/include/eunit.hrl").
+-include_lib("proctor/include/wait.hrl").
 
 %%----------------------------------------------------------------------
 %% Test fixtures - non-docker tests run first, docker tests last
@@ -198,17 +199,18 @@ t_cursor_cleanup_on_process_crash() ->
         {'DOWN', MRef, process, Pid, _} -> ok
     after 10000 -> error(stream_timeout)
     end,
-    timer:sleep(500),
-    %% Check for leaked cursors
     Pool = maps:get(pool, kura_repo:config(kura_stress_repo)),
-    #{rows := Cursors} = kura_driver_minato:query(
-        kura_pool_minato,
-        Pool,
-        <<"SELECT name FROM pg_cursors WHERE name LIKE 'kura_cursor_%'">>,
-        [],
-        #{}
-    ),
-    ?assertEqual(0, length(Cursors)).
+    #{} = ?wait_match(
+        #{rows := []},
+        kura_driver_minato:query(
+            kura_pool_minato,
+            Pool,
+            <<"SELECT name FROM pg_cursors WHERE name LIKE 'kura_cursor_%'">>,
+            [],
+            #{}
+        ),
+        4000
+    ).
 
 %%----------------------------------------------------------------------
 %% Docker stop/start tests
