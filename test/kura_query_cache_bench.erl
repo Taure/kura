@@ -4,10 +4,11 @@ Compile-path benchmark for `kura_query_compiler:to_sql_cached/2` (kura#163).
 No database: the cache only saves query compilation, so that is all this
 times. Each figure is the best of six runs, each from an empty cache, so
 a workload of distinct values is measured as the misses it really is.
-Skipped unless `KURA_BENCH=1`:
+Tagged `bench`, so left out unless asked for:
 
-    KURA_BENCH=1 rebar3 eunit --module=kura_query_cache_bench
+    rebar3 proctor eunit --only bench --module kura_query_cache_bench
 """.
+-tags([bench]).
 
 -include_lib("eunit/include/eunit.hrl").
 -include("kura.hrl").
@@ -16,10 +17,7 @@ Skipped unless `KURA_BENCH=1`:
 -define(CALLS, 20000).
 
 bench_test_() ->
-    case os:getenv("KURA_BENCH") of
-        "1" -> {timeout, 300, fun run/0};
-        _ -> []
-    end.
+    {timeout, 300, fun run/0}.
 
 run() ->
     application:set_env(kura, repos, #{?REPO => #{dialect => kura_dialect_pg}}),
