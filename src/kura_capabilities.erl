@@ -46,6 +46,14 @@ cares about:
 - `transactions`: `BEGIN/COMMIT/ROLLBACK`
 - `savepoints`: `SAVEPOINT`/`RELEASE`/`ROLLBACK TO`
 - `prepared_statements`: server-side prepared statements
+- `microsecond_timestamps`: `utc_datetime_usec` fields. The backend stores a
+  timestamp to the microsecond, and its driver honours
+  `microsecond_columns` (see `t:kura_driver:opts/0`). Every
+  backend must declare it, whatever its model: a statement that reads or
+  writes a schema with such a field, including one that only filters on it,
+  raises `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`
+  on a backend that does not, rather than store or compare the integer as
+  something else
 
 A module that does not implement `capabilities/0` is treated as having
 the empty capability set. Anything it does support is opaque to kura.
@@ -129,7 +137,9 @@ capability_model() -> 1.
 
 -include("kura.hrl").
 
--export([supported/1, has/2, require/2, check/2, check_query/2, model/1, validate/1]).
+-export([
+    supported/1, has/2, require/2, check/2, check_declared/2, check_query/2, model/1, validate/1
+]).
 
 -define(MODEL_1, [
     full_text_search,
@@ -205,13 +215,19 @@ require(Module, Required) ->
 Check that `PoolMod` declares every capability `Query` needs. See the
 moduledoc for what needs which. Raises
 `{kura, {unsupported_capability, Capability, PoolMod}}` for the first one
-missing. A module without `capability_model/0` passes.
+missing. A module without `capability_model/0` passes, except for
+`microsecond_timestamps`: a query that reads a schema with a
+`utc_datetime_usec` field, in any of its sources, needs it whatever the model.
 
-The query is only read when the module lacks one of the capabilities its
-model checks.
+The query is only read when the module lacks a capability it is checked
+for.
 """.
 -spec check_query(module(), #kura_query{}) -> ok.
 check_query(PoolMod, Query) ->
+    ok = modelled(PoolMod, Query),
+    microseconds(PoolMod, Query).
+
+modelled(PoolMod, Query) ->
     case undeclared(PoolMod) of
         [] ->
             ok;
@@ -219,6 +235,28 @@ check_query(PoolMod, Query) ->
             case [Cap || Cap <- query_needs(Query), lists:member(Cap, Undeclared)] of
                 [] -> ok;
                 [Cap | _] -> erlang:error({kura, {unsupported_capability, Cap, PoolMod}})
+            end
+    end.
+
+%% Checked whatever the model: a filter on a utc_datetime_usec field binds an
+%% integer, which a backend storing the time another way compares wrongly, so
+%% a query that only filters or counts on one needs it too.
+microseconds(PoolMod, Query) ->
+    case has(PoolMod, microsecond_timestamps) of
+        true ->
+            ok;
+        false ->
+            case
+                [
+                    S
+                 || {_Role, S} <- kura_query:sources(Query),
+                    kura_schema:microsecond_columns(S) =/= []
+                ]
+            of
+                [] ->
+                    ok;
+                [_ | _] ->
+                    erlang:error({kura, {unsupported_capability, microsecond_timestamps, PoolMod}})
             end
     end.
 
@@ -234,6 +272,20 @@ check(PoolMod, Capability) ->
     case lists:member(Capability, undeclared(PoolMod)) of
         true -> erlang:error({kura, {unsupported_capability, Capability, PoolMod}});
         false -> ok
+    end.
+
+-doc """
+Raise `{kura, {unsupported_capability, Capability, PoolMod}}` unless
+`PoolMod` declares `Capability`, whatever its model. For what no backend
+had before kura checked it, such as `microsecond_timestamps`: a backend
+that leaves it out cannot have relied on it, so no model is needed to keep
+it working.
+""".
+-spec check_declared(module(), capability()) -> ok.
+check_declared(PoolMod, Capability) ->
+    case has(PoolMod, Capability) of
+        true -> ok;
+        false -> erlang:error({kura, {unsupported_capability, Capability, PoolMod}})
     end.
 
 -spec undeclared(module()) -> capability_set().

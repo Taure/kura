@@ -13,6 +13,7 @@ for pool lookup, sandbox support, telemetry, and type loading.
     query/3,
     query/4,
     query/5,
+    query/6,
     query_on/4,
     query_on/5,
     transaction/2,
@@ -94,16 +95,40 @@ query(RepoMod, SQL, Params, Shown) ->
 -spec query(module(), iodata(), [term()], shown(), source()) ->
     map() | {error, term()}.
 query(RepoMod, SQL, Params, Shown, Source) ->
+    run(RepoMod, SQL, Params, Shown, Source, #{}).
+
+%% As query/5, for a statement whose rows are read through `Schema`, or whose
+%% `Columns` hold microseconds. The driver decodes the columns of
+%% utc_datetime_usec fields in microseconds and every other column as before.
+-doc false.
+-spec query(
+    module(), iodata(), [term()], shown(), source(), kura_dialect:table() | {columns, [binary()]}
+) ->
+    map() | {error, term()}.
+query(RepoMod, SQL, Params, Shown, Source, {columns, Columns}) ->
+    run(RepoMod, SQL, Params, Shown, Source, decoding(RepoMod, Columns));
+query(RepoMod, SQL, Params, Shown, Source, Schema) ->
+    Columns = kura_schema:microsecond_columns(Schema),
+    run(RepoMod, SQL, Params, Shown, Source, decoding(RepoMod, Columns)).
+
+-spec decoding(module(), [binary()]) -> kura_driver:opts().
+decoding(_RepoMod, []) ->
+    #{};
+decoding(RepoMod, Columns) ->
+    ok = kura_capabilities:check_declared(get_pool_module(RepoMod), microsecond_timestamps),
+    #{microsecond_columns => Columns}.
+
+run(RepoMod, SQL, Params, Shown, Source, Decoding) ->
     Pool = get_pool(RepoMod),
     DriverMod = get_driver_module(RepoMod),
     T0 = erlang:monotonic_time(),
     Result =
         case kura_sandbox:get_conn(Pool) of
             {ok, Conn} ->
-                in_sandbox(DriverMod, Conn, SQL, Params);
+                in_sandbox(DriverMod, Conn, SQL, Params, Decoding);
             not_found ->
                 PoolMod = get_pool_module(RepoMod),
-                DriverMod:query(PoolMod, Pool, SQL, Params, #{decode_opts => ?DECODE_OPTS})
+                DriverMod:query(PoolMod, Pool, SQL, Params, Decoding#{decode_opts => ?DECODE_OPTS})
         end,
     case Shown of
         {redacted, ShownParams} ->
@@ -282,14 +307,14 @@ reduced(Reason) ->
 
 %% Once a statement has ended the sandbox's transaction, nothing meant for it
 %% runs: it would run in autocommit and keep its work.
--spec in_sandbox(module(), kura_pool:conn(), iodata(), [term()]) -> dynamic().
-in_sandbox(DriverMod, Conn, SQL, Params) ->
+-spec in_sandbox(module(), kura_pool:conn(), iodata(), [term()], kura_driver:opts()) -> dynamic().
+in_sandbox(DriverMod, Conn, SQL, Params, Decoding) ->
     case kura_sandbox:ended(Conn) of
         true ->
             error({DriverMod, transaction_ended_by_statement});
         false ->
             try
-                DriverMod:query_on(Conn, SQL, Params, #{
+                DriverMod:query_on(Conn, SQL, Params, Decoding#{
                     decode_opts => ?DECODE_OPTS, transaction => inside
                 })
             catch
@@ -303,7 +328,7 @@ in_sandbox(DriverMod, Conn, SQL, Params) ->
 -spec on_sandbox(module(), kura_pool:conn(), iodata()) -> dynamic().
 on_sandbox(DriverMod, Conn, SQL) ->
     try
-        in_sandbox(DriverMod, Conn, SQL, [])
+        in_sandbox(DriverMod, Conn, SQL, [], #{})
     catch
         error:{DriverMod, transaction_ended_by_statement} -> ended;
         error:transaction_rolled_back -> rolled_back;
@@ -416,7 +441,11 @@ start_pool(Repo) ->
     case resolved(Repo) of
         {ok, Pool, Config, Filled} ->
             ok = legacy_defaults_filled(Repo, Filled),
-            start_pool(Repo, Pool, Config);
+            Started = start_pool(Repo, Pool, Config),
+            %% A cached statement was checked against the pool module the repo
+            %% had then, and this one may declare less.
+            ok = kura_query_cache:flush(),
+            Started;
         {error, Failed, Stack} ->
             ok = not_started(Repo, undefined, #{reason => Failed, stacktrace => arities(Stack)}),
             {error, Failed}
@@ -889,9 +918,12 @@ get_driver_module(RepoMod) ->
 
 -doc """
 Load `Row`, as a driver returned it, into the fields of `SchemaMod`. A
-value `kura_types:load/2` cannot read is kept as it is. No dialect is
-consulted, so a backend's stored forms are not read; kura itself loads
-through the repo.
+value `kura_types:load/2` cannot read is kept as it is, except that a
+`utc_datetime_usec` field, or an array of them, holding a
+`calendar:datetime()` raises `{kura, {microseconds_not_decoded, Field}}`:
+the driver dropped its fraction, which a raw query always does, since
+nothing asked it for microseconds. No dialect is consulted, so a backend's
+stored forms are not read; kura itself loads through the repo.
 """.
 -spec load_row(kura_dialect:table(), map()) -> map().
 load_row(Table, Row) when is_binary(Table) ->
@@ -1022,7 +1054,22 @@ loaded_stored(K, V, Types, Specs, Dialect) ->
 erlang_form(_Dialect, _Type, null) -> null;
 erlang_form(Dialect, Type, V) -> Dialect:load_stored(Type, V).
 
+%% A driver that ignored microsecond_columns would have dropped the fraction:
+%% raised rather than kept, since a seconds tuple there is a lost value.
 load_field(Type, V, Specs, K) ->
+    case lost_fraction(Type, V) of
+        true -> erlang:error({kura, {microseconds_not_decoded, K}});
+        false -> typed_load(Type, V, Specs, K)
+    end.
+
+lost_fraction(utc_datetime_usec, {{_, _, _}, {_, _, _}}) -> true;
+lost_fraction({array, utc_datetime_usec}, [_ | _] = V) -> lists:any(fun seconds/1, V);
+lost_fraction(_Type, _V) -> false.
+
+seconds({{_, _, _}, {_, _, _}}) -> true;
+seconds(_V) -> false.
+
+typed_load(Type, V, Specs, K) ->
     case Specs of
         #{K := #{context := Context}} -> kura_types:load(Type, V, Context);
         #{} -> kura_types:load(Type, V)

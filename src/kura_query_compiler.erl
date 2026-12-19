@@ -17,6 +17,7 @@ This module is internal. Use `kura_repo_worker` for executing queries.
     to_sql_cached/2,
     statement/2,
     facts/1,
+    microsecond_columns/1,
     to_sql_from/3,
     insert/4,
     insert/5,
@@ -34,12 +35,14 @@ This module is internal. Use `kura_repo_worker` for executing queries.
 -doc """
 What holds for every query of one shape, so that a cached shape is not
 walked again: how its parameters are shown to telemetry, the table telemetry
-names as its source, and what it reads that needs a tenant.
+names as its source, what it reads that needs a tenant, and which of its
+result columns hold a `utc_datetime_usec` value.
 """.
 -type facts() :: #{
     shown := plain | redacted | hidden,
     source := binary() | undefined,
-    tenant_scoped := [atom() | binary()]
+    tenant_scoped := [atom() | binary()],
+    microsecond_columns := [binary()]
 }.
 
 -doc """
@@ -168,8 +171,103 @@ facts(Query) ->
     #{
         shown => kura_redact:mode(Query, Sources),
         source => kura_db:source_name(Query#kura_query.from),
-        tenant_scoped => kura_tenant:scoped_in(Sources)
+        tenant_scoped => kura_tenant:scoped_in(Sources),
+        microsecond_columns => microsecond_columns(Query)
     }.
+
+-doc """
+The names of `Query`'s result columns that hold a `utc_datetime_usec` value,
+as the statement names them: a field's column, or its alias in a select
+expression, or `min` and `max` over such a field. A field the from schema does
+not have is looked for in the joined schemas. A select expression's alias
+that the from schema loads as one of its fields, by the field's name or by its
+column's, is named exactly when that field is `utc_datetime_usec`, whatever
+the expression.
+""".
+-spec microsecond_columns(#kura_query{}) -> [binary()].
+microsecond_columns(#kura_query{from = From, select = []}) ->
+    kura_schema:microsecond_columns(From);
+microsecond_columns(#kura_query{from = From, select = {exprs, Exprs}} = Query) ->
+    Types = selectable_types(Query),
+    Loaded = loaded_as(From),
+    lists:usort([
+        atom_to_binary(Alias)
+     || {Alias, Expr} <- Exprs, is_atom(Alias), microsecond_alias(Alias, Expr, Loaded, Types)
+    ]);
+microsecond_columns(#kura_query{from = From, select = Fields} = Query) when is_list(Fields) ->
+    Types = selectable_types(Query),
+    lists:usort([
+        Name
+     || Field <- Fields,
+        Name <- selected_name(Field, From, Types)
+    ]).
+
+selected_name({Agg, Field}, _From, Types) when Agg =:= min; Agg =:= max ->
+    [atom_to_binary(Agg) || microsecond_field(Field, Types)];
+selected_name(Field, From, Types) when is_atom(Field) ->
+    case microsecond_field(Field, Types) of
+        true -> [selected_column(Field, From)];
+        false -> []
+    end;
+selected_name(_Field, _From, _Types) ->
+    [].
+
+%% A from field renamed in its schema is selected under its column name; any
+%% other under the field's.
+selected_column(Field, From) ->
+    case is_atom(From) andalso kura_schema:is_schema(From) andalso kura_schema:column_map(From) of
+        #{Field := Column} -> Column;
+        _ -> atom_to_binary(Field)
+    end.
+
+%% An alias the from schema has as a field is loaded as that field, so it is
+%% read in microseconds exactly when that field is.
+microsecond_alias(Alias, Expr, {Loaded, ByColumn}, Types) ->
+    Field = maps:get(atom_to_binary(Alias), ByColumn, Alias),
+    case is_map_key(Field, Loaded) of
+        true -> microsecond_field(Field, Loaded);
+        false -> microsecond_expr(Expr, Types)
+    end.
+
+%% The from schema's field types, and its renamed columns by name, which is
+%% how kura_db loads a row: a key that is a renamed column is that field.
+loaded_as(From) when is_atom(From) ->
+    case kura_schema:load_plan(From) of
+        {Types, _Specs, ByColumn} -> {Types, ByColumn};
+        undefined -> {#{}, #{}}
+    end;
+loaded_as(_Table) ->
+    {#{}, #{}}.
+
+microsecond_expr(Field, Types) when is_atom(Field) ->
+    microsecond_field(Field, Types);
+microsecond_expr({over, {Agg, Field}, _Spec}, Types) when Agg =:= min; Agg =:= max ->
+    microsecond_field(Field, Types);
+microsecond_expr(_Expr, _Types) ->
+    false.
+
+microsecond_field(Field, Types) ->
+    case Types of
+        #{Field := utc_datetime_usec} -> true;
+        #{Field := {array, utc_datetime_usec}} -> true;
+        #{} -> false
+    end.
+
+%% The from schema's fields, then each joined schema's that the from schema
+%% does not have, as a bare field name resolves to them.
+selectable_types(#kura_query{from = From, joins = Joins}) ->
+    maps:merge(merged([schema_types(S) || {_Type, S, _On, _As} <- Joins]), schema_types(From)).
+
+merged([]) -> #{};
+merged([Types | Rest]) -> maps:merge(merged(Rest), Types).
+
+schema_types(Schema) when is_atom(Schema) ->
+    case kura_schema:is_schema(Schema) of
+        true -> kura_schema:field_types(Schema);
+        false -> #{}
+    end;
+schema_types(_Table) ->
+    #{}.
 
 %% A split crash would carry the query's values in its stacktrace.
 -spec split(#kura_query{}) -> {ok, #kura_query{}, tuple()} | malformed.

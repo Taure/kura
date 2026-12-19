@@ -55,15 +55,30 @@ facts_test_() ->
 t_facts() ->
     Plain = kura_query:from(?SHARED),
     ?assertEqual(
-        #{shown => plain, source => ~"shared_items", tenant_scoped => []},
+        #{
+            shown => plain,
+            source => ~"shared_items",
+            tenant_scoped => [],
+            microsecond_columns => []
+        },
         kura_query_compiler:facts(Plain)
     ),
     ?assertEqual(
-        #{shown => redacted, source => ~"accounts", tenant_scoped => [?SECRET]},
+        #{
+            shown => redacted,
+            source => ~"accounts",
+            tenant_scoped => [?SECRET],
+            microsecond_columns => []
+        },
         kura_query_compiler:facts(kura_query:from(?SECRET))
     ),
     ?assertEqual(
-        #{shown => hidden, source => ~"accounts", tenant_scoped => [?SECRET, ?SCOPED]},
+        #{
+            shown => hidden,
+            source => ~"accounts",
+            tenant_scoped => [?SECRET, ?SCOPED],
+            microsecond_columns => []
+        },
         kura_query_compiler:facts(
             kura_query:where(
                 kura_query:join(kura_query:from(?SECRET), inner, ?SCOPED, {id, id}),
@@ -72,11 +87,16 @@ t_facts() ->
         )
     ),
     ?assertEqual(
-        #{shown => plain, source => ~"audit_rows", tenant_scoped => [~"audit_rows"]},
+        #{
+            shown => plain,
+            source => ~"audit_rows",
+            tenant_scoped => [~"audit_rows"],
+            microsecond_columns => []
+        },
         kura_query_compiler:facts(kura_query:from(~"audit_rows"))
     ),
     ?assertEqual(
-        #{shown => plain, source => undefined, tenant_scoped => []},
+        #{shown => plain, source => undefined, tenant_scoped => [], microsecond_columns => []},
         kura_query_compiler:facts(#kura_query{})
     ).
 
@@ -165,7 +185,12 @@ t_hit_requires_a_tenant() ->
 t_malformed() ->
     Q = (kura_query:from(?SECRET))#kura_query{wheres = kura_test_typing:ill_typed(not_a_list)},
     ?assertEqual(
-        #{shown => redacted, source => ~"accounts", tenant_scoped => [?SECRET]},
+        #{
+            shown => redacted,
+            source => ~"accounts",
+            tenant_scoped => [?SECRET],
+            microsecond_columns => []
+        },
         kura_query_compiler:facts(Q)
     ).
 

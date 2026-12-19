@@ -41,8 +41,10 @@ that declares a capability model and no `cursors` (see
 stream(RepoMod, Query, Fun, Opts) ->
     ok = check_cursors(RepoMod),
     BatchSize = maps:get(batch_size, Opts, 500),
-    {SQL, Params} = kura_query_compiler:to_sql(RepoMod, kura_repo_worker:scope_read(Query)),
+    Scoped = kura_repo_worker:scope_read(Query),
+    {SQL, Params} = kura_query_compiler:to_sql(RepoMod, Scoped),
     Schema = Query#kura_query.from,
+    Decoding = {columns, kura_query_compiler:microsecond_columns(Scoped)},
     CursorName = generate_cursor_name(),
     DeclareSQL = iolist_to_binary([
         ~"DECLARE ",
@@ -66,7 +68,7 @@ stream(RepoMod, Query, Fun, Opts) ->
             kura_db:source_name(Schema)
         ),
         try
-            fetch_loop(RepoMod, FetchSQL, Schema, Fun)
+            fetch_loop(RepoMod, FetchSQL, {Schema, Decoding}, Fun)
         after
             kura_db:query(RepoMod, CloseSQL, [])
         end
@@ -86,14 +88,14 @@ check_cursors(RepoMod) ->
 narrow_transaction_result(ok) -> ok;
 narrow_transaction_result({error, _} = Err) -> Err.
 
-fetch_loop(RepoMod, FetchSQL, Schema, Fun) ->
-    case kura_db:query(RepoMod, FetchSQL, []) of
+fetch_loop(RepoMod, FetchSQL, {Schema, Decoding} = Read, Fun) ->
+    case kura_db:query(RepoMod, FetchSQL, [], [], from_sql, Decoding) of
         #{rows := []} ->
             ok;
         #{rows := Rows} ->
             Loaded = kura_db:load_rows(RepoMod, Schema, Rows),
             Fun(Loaded),
-            fetch_loop(RepoMod, FetchSQL, Schema, Fun);
+            fetch_loop(RepoMod, FetchSQL, Read, Fun);
         {error, _} = Err ->
             Err
     end.

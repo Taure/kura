@@ -254,7 +254,9 @@ forget_flushes_compiled_queries_test() ->
     kura_query_cache:init(),
     kura_query_cache:put(
         {kura_schema_forget_repo, q},
-        {~"SELECT 1", [], #{shown => plain, source => undefined, tenant_scoped => []}}
+        {~"SELECT 1", [], #{
+            shown => plain, source => undefined, tenant_scoped => [], microsecond_columns => []
+        }}
     ),
     ok = kura_schema:forget(kura_schema_forget_unrelated),
     ?assertEqual(miss, kura_query_cache:get({kura_schema_forget_repo, q})).

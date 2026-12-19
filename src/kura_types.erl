@@ -3,7 +3,20 @@
 Type system for casting, dumping, and loading values between Erlang and PostgreSQL.
 
 Supported types: `id`, `integer`, `float`, `string`, `text`, `boolean`,
-`date`, `utc_datetime`, `uuid`, `jsonb`, `{array, Type}`.
+`date`, `utc_datetime`, `utc_datetime_usec`, `uuid`, `jsonb`, `{array, Type}`.
+
+`utc_datetime` and `naive_datetime` hold whole seconds as
+`{{Year, Month, Day}, {Hour, Minute, Second}}`. `utc_datetime_usec` holds an
+instant to the microsecond as an integer count of **microseconds** since the
+Unix epoch, the unit of `os:system_time(microsecond)`, stored as `TIMESTAMPTZ`.
+A count of seconds is not refused, so pass microseconds:
+`erlang:system_time(second)` cast as this type is a time in January 1970.
+Cast takes the integer, a datetime tuple, or ISO 8601 text with at most six
+fraction digits, in the years 1 to 9999; more digits are refused rather than
+rounded, unlike PostgreSQL and unlike `utc_datetime`, which drops up to nine.
+Datetime and time text longer than 64 bytes is refused before it is parsed.
+A column made by hand with a precision below 6, such as `TIMESTAMPTZ(3)`,
+rounds what it stores.
 
 - `cast/2` - coerce external input to Erlang terms
 - `dump/2` - convert Erlang terms to values the driver can bind
@@ -59,6 +72,7 @@ is `NULL`, and the value stays personal data under the GDPR.
     | date
     | time
     | utc_datetime
+    | utc_datetime_usec
     | naive_datetime
     | uuid
     | jsonb
@@ -105,6 +119,13 @@ The options of an `{encrypted, Inner, Opts}` field. Every key is optional:
 }.
 
 -define(OPTION_KEYS, [mode, normalize, context, legacy]).
+%% 0001-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z, the years the
+%% other datetime types take.
+-define(USEC_MIN, -62135596800000000).
+-define(USEC_MAX, 253402300799999999).
+%% The longest datetime text, YYYY-MM-DDTHH:MM:SS.fffffffff+HH:MM, is 35 bytes.
+-define(MAX_DATETIME_TEXT, 64).
+-define(UNIX_EPOCH_SECONDS, 62167219200).
 
 %% Any tuple tagged `encrypted`, whatever its arity, so a form this release
 %% does not support is still treated as encrypted and fails closed.
@@ -133,6 +154,7 @@ to_pg_type(boolean) -> ~"BOOLEAN";
 to_pg_type(date) -> ~"DATE";
 to_pg_type(time) -> ~"TIME";
 to_pg_type(utc_datetime) -> ~"TIMESTAMPTZ";
+to_pg_type(utc_datetime_usec) -> ~"TIMESTAMPTZ";
 to_pg_type(naive_datetime) -> ~"TIMESTAMP";
 to_pg_type(uuid) -> ~"UUID";
 to_pg_type(jsonb) -> ~"JSONB";
@@ -295,6 +317,12 @@ cast(utc_datetime, {{_, _, _}, {_, _, _}} = V) ->
     {ok, V};
 cast(utc_datetime, V) when is_binary(V) ->
     parse_datetime(V, utc);
+cast(utc_datetime_usec, V) when is_integer(V) ->
+    in_range(V);
+cast(utc_datetime_usec, {{_, _, _}, {_, _, _}} = V) ->
+    datetime_micros(V);
+cast(utc_datetime_usec, V) when is_binary(V) ->
+    parse_datetime_usec(V);
 cast(naive_datetime, {{_, _, _}, {_, _, _}} = V) ->
     {ok, V};
 cast(naive_datetime, V) when is_binary(V) ->
@@ -396,6 +424,10 @@ dump(time, {H, M, S} = V) when is_integer(H), is_integer(M), is_integer(S) ->
     {ok, V};
 dump(utc_datetime, {{_, _, _}, {_, _, _}} = V) ->
     {ok, V};
+dump(utc_datetime_usec, V) when is_integer(V) ->
+    in_range(V);
+dump(utc_datetime_usec, {{_, _, _}, {_, _, _}} = V) ->
+    datetime_micros(V);
 dump(naive_datetime, {{_, _, _}, {_, _, _}} = V) ->
     {ok, V};
 dump(uuid, V) when is_binary(V) ->
@@ -523,6 +555,8 @@ load(date, {Y, M, D} = V) when is_integer(Y), is_integer(M), is_integer(D) ->
 load(time, {H, M, S} = V) when is_integer(H), is_integer(M), is_integer(S) ->
     {ok, V};
 load(utc_datetime, {{_, _, _}, {_, _, _}} = V) ->
+    {ok, V};
+load(utc_datetime_usec, V) when is_integer(V) ->
     {ok, V};
 load(naive_datetime, {{_, _, _}, {_, _, _}} = V) ->
     {ok, V};
@@ -1109,6 +1143,8 @@ valid_date(Date) ->
 %% A datetime is normalised through gregorian seconds, so 24:00:00 and a leap
 %% second read back as the instant PostgreSQL stores. A utc_datetime is moved
 %% to UTC by its offset; a naive_datetime keeps its wall-clock time.
+parse_datetime(Bin, _Kind) when byte_size(Bin) > ?MAX_DATETIME_TEXT ->
+    {error, ~"is not a valid datetime"};
 parse_datetime(Bin, Kind) ->
     case binary:split(Bin, [~"T", ~" "]) of
         [DatePart, TimePart] ->
@@ -1130,6 +1166,89 @@ normalise({Date, {H, M, S}}, Kind, Offset) ->
         end,
     calendar:gregorian_seconds_to_datetime(Seconds - Shift).
 
+in_range(V) when V >= ?USEC_MIN, V =< ?USEC_MAX -> {ok, V};
+in_range(_) -> {error, ~"is out of range"}.
+
+datetime_micros({Date, {H, M, S}} = V) when
+    is_integer(H), is_integer(M), is_integer(S), H >= 0, M >= 0, S >= 0
+->
+    case
+        is_valid_date(Date) andalso
+            (H =< 23 andalso M =< 59 andalso S =< 60 orelse
+                {H, M, S} =:= {24, 0, 0})
+    of
+        true -> in_range(unix_micros(V, 0, 0));
+        false -> {error, ~"is not a valid datetime"}
+    end;
+datetime_micros(_) ->
+    {error, ~"is not a valid datetime"}.
+
+is_valid_date({Y, M, D}) when is_integer(Y), is_integer(M), is_integer(D), Y >= 1, Y =< 9999 ->
+    calendar:valid_date(Y, M, D);
+is_valid_date(_) ->
+    false.
+
+%% Through gregorian seconds, as parse_datetime/2, so 24:00:00 and a leap
+%% second are the instant PostgreSQL stores.
+unix_micros({Date, {H, M, S}}, Offset, Fraction) ->
+    Seconds = calendar:date_to_gregorian_days(Date) * 86400 + H * 3600 + M * 60 + S,
+    (Seconds - Offset - ?UNIX_EPOCH_SECONDS) * 1000000 + Fraction.
+
+parse_datetime_usec(Bin) when byte_size(Bin) > ?MAX_DATETIME_TEXT ->
+    {error, ~"is not a valid datetime"};
+parse_datetime_usec(Bin) ->
+    case binary:split(Bin, [~"T", ~" "]) of
+        [DatePart, TimePart] ->
+            case {parse_date(DatePart), split_offset(TimePart)} of
+                {{ok, Date}, {ok, Time, Offset}} -> clock_usec(Date, Time, Offset);
+                {{error, _} = Err, _} -> Err;
+                {_, error} -> {error, ~"is not a valid datetime"}
+            end;
+        _ ->
+            {error, ~"is not a valid datetime"}
+    end.
+
+clock_usec(Date, Time, Offset) ->
+    case binary:split(Time, ~".") of
+        [Clock, Frac] -> instant(Date, Clock, fraction(Clock, Frac), Offset);
+        [Clock] -> instant(Date, Clock, {ok, 0}, Offset)
+    end.
+
+instant(Date, Clock, Fraction, Offset) ->
+    case {parse_clock(Clock), Fraction} of
+        {{ok, {24, 0, 0}}, {ok, Micros}} when Micros > 0 ->
+            {error, ~"is not a valid datetime"};
+        {{ok, HMS}, {ok, Micros}} ->
+            in_range(unix_micros({Date, HMS}, Offset, Micros));
+        {{ok, _}, {error, _} = Err} ->
+            Err;
+        {{error, _}, _} ->
+            {error, ~"is not a valid datetime"}
+    end.
+
+%% A fraction belongs to the seconds, so HH:MM.f is refused.
+fraction(Clock, Frac) ->
+    case binary:matches(Clock, ~":") of
+        [_, _] -> fraction(Frac);
+        _ -> {error, ~"is not a valid datetime"}
+    end.
+
+fraction(Frac) when byte_size(Frac) >= 1, byte_size(Frac) =< 6 ->
+    case all_digits(Frac) of
+        true -> {ok, binary_to_integer(Frac) * pow10(6 - byte_size(Frac))};
+        false -> {error, ~"is not a valid datetime"}
+    end;
+fraction(Frac) when byte_size(Frac) > 6 ->
+    case all_digits(Frac) of
+        true -> {error, ~"has more than microsecond precision"};
+        false -> {error, ~"is not a valid datetime"}
+    end;
+fraction(_) ->
+    {error, ~"is not a valid datetime"}.
+
+pow10(0) -> 1;
+pow10(N) -> 10 * pow10(N - 1).
+
 %% A time keeps its wall-clock value; an offset is accepted and dropped.
 parse_time(Bin) ->
     case parse_time_offset(Bin) of
@@ -1137,6 +1256,8 @@ parse_time(Bin) ->
         {error, _} = Err -> Err
     end.
 
+parse_time_offset(Bin) when byte_size(Bin) > ?MAX_DATETIME_TEXT ->
+    {error, ~"is not a valid time"};
 parse_time_offset(Bin) ->
     case split_offset(Bin) of
         {ok, Time, Offset} ->
