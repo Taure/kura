@@ -142,6 +142,9 @@ a_kept_plan_is_served_as_it_was_kept_test() ->
         kura_schema:forget(kura_test_schema)
     end.
 
+a_table_named_by_text_has_no_microsecond_columns_test() ->
+    ?assertEqual([], kura_schema:microsecond_columns(~"events")).
+
 a_kept_plan_carries_a_version_test() ->
     kura_schema:forget(kura_test_schema),
     Plan = kura_schema:load_plan(kura_test_schema),
