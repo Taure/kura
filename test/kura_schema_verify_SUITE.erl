@@ -30,6 +30,7 @@ trust it as a healthcheck/readiness gate:
 
 -include_lib("common_test/include/ct.hrl").
 -include_lib("stdlib/include/assert.hrl").
+-include_lib("proctor/include/wait.hrl").
 
 -export([all/0, init_per_suite/1, end_per_suite/1]).
 -export([init_per_testcase/2, end_per_testcase/2]).
@@ -485,19 +486,9 @@ create_table_for_no_indexes_schema() ->
     ok.
 
 poll_pool_ready(Pool, Timeout) ->
-    Deadline = erlang:monotonic_time(millisecond) + Timeout,
-    poll_pool_loop(Pool, Deadline).
-
-poll_pool_loop(Pool, Deadline) ->
-    case kura_driver_minato:query(kura_pool_minato, Pool, ~"SELECT 1", [], #{}) of
-        #{rows := _} ->
-            ok;
-        {error, _} ->
-            case erlang:monotonic_time(millisecond) >= Deadline of
-                true ->
-                    {error, pool_not_ready};
-                false ->
-                    timer:sleep(50),
-                    poll_pool_loop(Pool, Deadline)
-            end
-    end.
+    #{} = ?wait_match(
+        #{rows := _},
+        kura_driver_minato:query(kura_pool_minato, Pool, ~"SELECT 1", [], #{}),
+        Timeout
+    ),
+    ok.

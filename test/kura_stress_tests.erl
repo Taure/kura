@@ -1,6 +1,7 @@
 -module(kura_stress_tests).
 
 -include_lib("eunit/include/eunit.hrl").
+-include_lib("proctor/include/wait.hrl").
 
 %%----------------------------------------------------------------------
 %% Test fixture
@@ -177,8 +178,7 @@ t_long_transaction_doesnt_block_others() ->
         ),
         Self ! long_txn_done
     end),
-    %% Give the long txn a moment to start
-    timer:sleep(200),
+    ?wait_until(running(<<"SELECT 1 FROM pg_sleep(2)">>) > 0, 1500),
     %% A simple query should complete quickly on a different connection
     Start = erlang:monotonic_time(millisecond),
     {ok, _} = kura_stress_repo:query("SELECT 1", []),
@@ -189,6 +189,17 @@ t_long_transaction_doesnt_block_others() ->
         long_txn_done -> ok
     after 10000 -> error(long_txn_timeout)
     end.
+
+running(Query) ->
+    Pool = maps:get(pool, kura_repo:config(kura_stress_repo)),
+    #{rows := [#{n := Count}]} = kura_driver_minato:query(
+        kura_pool_minato,
+        Pool,
+        <<"SELECT count(*) AS n FROM pg_stat_activity WHERE query = $1 AND state = 'active'">>,
+        [Query],
+        #{}
+    ),
+    Count.
 
 t_optimistic_lock_race() ->
     clean_tables(),

@@ -5,10 +5,11 @@ which derives an HKDF subkey on every call, deterministic v2 (two subkeys,
 an HMAC and the IV recheck on decrypt) against randomized v2, a
 deterministic lookup under one and two keys, and `kura_db:load_row/2` on a
 schema with no encrypted fields, which the v2 seams also touch. No database.
-Each figure is the best of six runs. Skipped unless `KURA_BENCH=1`:
+Each figure is the best of six runs. Tagged `bench`, so left out unless asked for:
 
-    KURA_BENCH=1 rebar3 eunit --module=kura_crypto_bench
+    rebar3 proctor eunit --only bench --module kura_crypto_bench
 """.
+-tags([bench]).
 
 -include_lib("eunit/include/eunit.hrl").
 
@@ -17,10 +18,7 @@ Each figure is the best of six runs. Skipped unless `KURA_BENCH=1`:
 -define(PLAIN, ~"123-45-6789").
 
 bench_test_() ->
-    case os:getenv("KURA_BENCH") of
-        "1" -> {timeout, 300, fun run/0};
-        _ -> []
-    end.
+    {timeout, 300, fun run/0}.
 
 run() ->
     application:set_env(kura, encryption, #{
