@@ -100,6 +100,7 @@ ignored.
     encryption_specs/1,
     field_specs/1,
     load_plan/1,
+    microseconds/1,
     column_map/1,
     renamed_columns/1,
     fields_by_column/1,
@@ -347,6 +348,24 @@ encryption_specs(Mod) when is_atom(Mod) ->
     {#{atom() => kura_types:kura_type()}, #{atom() => field_encryption()}}.
 field_specs(Mod) ->
     cache({kura_schema, field_specs, Mod}, fun() -> {field_types(Mod), encryption_specs(Mod)} end).
+
+-doc false.
+-spec microseconds(kura_dialect:table()) -> boolean().
+microseconds(Table) when is_binary(Table) ->
+    false;
+microseconds(Mod) ->
+    case load_plan(Mod) of
+        undefined ->
+            false;
+        {Types, _Specs, _ByColumn} ->
+            cache({kura_schema, microseconds, Mod}, fun() ->
+                lists:any(fun microsecond_type/1, maps:values(Types))
+            end)
+    end.
+
+microsecond_type(utc_datetime_usec) -> true;
+microsecond_type({array, utc_datetime_usec}) -> true;
+microsecond_type(_) -> false.
 
 -doc false.
 -spec load_plan(module()) ->

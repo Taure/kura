@@ -235,3 +235,24 @@ an_unknown_model_is_named_test_() ->
             ?_assertError(Invalid, kura_query_compiler:to_sql(?REPO, from()))
         ])
     ].
+
+microsecond_fields_need_the_declaration_test_() ->
+    Usec = kura_query:from(kura_test_usec_schema),
+    [
+        with_pool(#{pool_module => Pool}, [
+            ?_assertError(
+                {kura, {unsupported_capability, microsecond_timestamps, Pool}},
+                kura_repo_worker:all(?REPO, Usec)
+            )
+        ])
+     || Pool <- [?UNDATED, ?CURRENT]
+    ].
+
+check_declared_test_() ->
+    [
+        ?_assertEqual(ok, kura_capabilities:check_declared(?CURRENT, returning)),
+        ?_assertError(
+            {kura, {unsupported_capability, microsecond_timestamps, ?UNDATED}},
+            kura_capabilities:check_declared(?UNDATED, microsecond_timestamps)
+        )
+    ].

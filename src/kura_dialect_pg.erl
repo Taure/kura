@@ -258,8 +258,10 @@ convertible_type(Types, Field) ->
 %% Only conversions that bind what the database would parse: an enum
 %% atom to its stored binary, and a binary in cast form to the scalar it
 %% spells. A datetime binary with an offset or a fraction is left alone,
-%% since the cast can drop them. jsonb, embeds, arrays, vectors, strings
-%% and custom types are bound as given, as they always were.
+%% since the cast can drop them. A utc_datetime_usec binary is always cast,
+%% since its cast keeps both and PostgreSQL would read text without an
+%% offset in the session's time zone. jsonb, embeds, arrays, vectors,
+%% strings and custom types are bound as given, as they always were.
 where_value(_Type, Value) when Value =:= undefined; Value =:= null; Value =:= nil ->
     Value;
 where_value({enum, _}, Value) when is_atom(Value) ->
@@ -283,6 +285,7 @@ scalar_type(Type) ->
         date,
         time,
         utc_datetime,
+        utc_datetime_usec,
         naive_datetime
     ]).
 
@@ -291,6 +294,8 @@ exact_cast_form(Type, Value) when Type =:= utc_datetime; Type =:= naive_datetime
         [_Date, Time] -> exact_time(Time);
         _ -> false
     end;
+exact_cast_form(utc_datetime_usec, _Value) ->
+    true;
 exact_cast_form(time, Value) ->
     exact_time(Value);
 exact_cast_form(Type, Value) when

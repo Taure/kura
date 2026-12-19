@@ -87,7 +87,7 @@ narrow_transaction_result(ok) -> ok;
 narrow_transaction_result({error, _} = Err) -> Err.
 
 fetch_loop(RepoMod, FetchSQL, Schema, Fun) ->
-    case kura_db:query(RepoMod, FetchSQL, []) of
+    case kura_db:query(RepoMod, FetchSQL, [], [], from_sql, Schema) of
         #{rows := []} ->
             ok;
         #{rows := Rows} ->

@@ -46,6 +46,12 @@ cares about:
 - `transactions`: `BEGIN/COMMIT/ROLLBACK`
 - `savepoints`: `SAVEPOINT`/`RELEASE`/`ROLLBACK TO`
 - `prepared_statements`: server-side prepared statements
+- `microsecond_timestamps`: `utc_datetime_usec` fields. The backend stores a
+  timestamp to the microsecond, and its driver honours
+  `datetime_format => microseconds` (see `t:kura_driver:opts/0`). Every
+  backend must declare it, whatever its model: a schema with such a field
+  raises `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`
+  on a backend that does not, rather than store the integer as something else
 
 A module that does not implement `capabilities/0` is treated as having
 the empty capability set. Anything it does support is opaque to kura.
@@ -129,7 +135,9 @@ capability_model() -> 1.
 
 -include("kura.hrl").
 
--export([supported/1, has/2, require/2, check/2, check_query/2, model/1, validate/1]).
+-export([
+    supported/1, has/2, require/2, check/2, check_declared/2, check_query/2, model/1, validate/1
+]).
 
 -define(MODEL_1, [
     full_text_search,
@@ -234,6 +242,20 @@ check(PoolMod, Capability) ->
     case lists:member(Capability, undeclared(PoolMod)) of
         true -> erlang:error({kura, {unsupported_capability, Capability, PoolMod}});
         false -> ok
+    end.
+
+-doc """
+Raise `{kura, {unsupported_capability, Capability, PoolMod}}` unless
+`PoolMod` declares `Capability`, whatever its model. For what no backend
+had before kura checked it, such as `microsecond_timestamps`: a backend
+that leaves it out cannot have relied on it, so no model is needed to keep
+it working.
+""".
+-spec check_declared(module(), capability()) -> ok.
+check_declared(PoolMod, Capability) ->
+    case has(PoolMod, Capability) of
+        true -> ok;
+        false -> erlang:error({kura, {unsupported_capability, Capability, PoolMod}})
     end.
 
 -spec undeclared(module()) -> capability_set().

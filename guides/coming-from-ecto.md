@@ -71,6 +71,7 @@ associations() ->
 | `:boolean`           | `boolean`         |
 | `:date`              | `date`            |
 | `:utc_datetime`      | `utc_datetime`    |
+| `:utc_datetime_usec` | `utc_datetime_usec` (integer microseconds) |
 | `:naive_datetime`    | `naive_datetime`  |
 | `Ecto.UUID`          | `uuid`            |
 | `:map` / `:json`     | `jsonb`           |

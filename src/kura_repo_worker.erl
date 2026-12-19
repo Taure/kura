@@ -107,9 +107,9 @@ all(RepoMod, Query) ->
     {SQL, Params, #{shown := Mode, source := Source}} =
         kura_query_compiler:statement(RepoMod, scope_read(Query)),
 
-    case kura_db:query(RepoMod, SQL, Params, kura_redact:shown(Mode, Params), Source) of
+    Schema = Query#kura_query.from,
+    case kura_db:query(RepoMod, SQL, Params, kura_redact:shown(Mode, Params), Source, Schema) of
         #{command := select, rows := Rows} ->
-            Schema = Query#kura_query.from,
             Loaded = kura_db:load_rows(RepoMod, Schema, Rows),
             case Query#kura_query.preloads of
                 [] -> {ok, Loaded};
@@ -227,8 +227,9 @@ aggregate(RepoMod, Query, {Agg, Field}) ->
     },
     {SQL, Params} = kura_query_compiler:to_sql(RepoMod, scope_read(AggQ)),
     Shown = kura_redact:query_params(AggQ, Params),
-    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(AggQ#kura_query.from)) of
-        #{rows := [Row]} -> {ok, maps:get(Agg, Row)};
+    Schema = AggQ#kura_query.from,
+    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(Schema), Schema) of
+        #{rows := [Row]} -> {ok, aggregated(Schema, Field, maps:get(Agg, Row))};
         #{rows := []} -> {ok, nil};
         {error, _} = Err -> Err
     end.
@@ -264,6 +265,21 @@ count(RepoMod, Query) ->
         {error, _} = Err -> Err
     end.
 
+%% The min or max of a field that keeps seconds comes back in microseconds
+%% when the schema has a utc_datetime_usec field.
+aggregated(Schema, Field, V) when is_integer(V), is_atom(Schema), is_atom(Field) ->
+    case kura_schema:microseconds(Schema) andalso kura_schema:field_types(Schema) of
+        #{Field := Type} when Type =:= utc_datetime; Type =:= naive_datetime; Type =:= time ->
+            case kura_types:load(Type, V) of
+                {ok, Loaded} -> Loaded;
+                {error, _} -> V
+            end;
+        _ ->
+            V
+    end;
+aggregated(_Schema, _Field, V) ->
+    V.
+
 -doc """
 Soft-delete a record by setting `deleted_at` to the current timestamp.
 The record remains in the database but is excluded from normal queries.
@@ -274,8 +290,8 @@ Returns `{error, not_soft_deletable}` if the schema has no `deleted_at` field.
 soft_delete(RepoMod, CS = #kura_changeset{schema = SchemaMod}) ->
     case has_soft_delete(SchemaMod) of
         true ->
-            Now = calendar:universal_time(),
-            CS1 = kura_changeset:put_change(CS, deleted_at, Now),
+            Now = os:system_time(microsecond),
+            CS1 = kura_changeset:put_change(CS, deleted_at, stamped(SchemaMod, deleted_at, Now)),
             update(RepoMod, CS1);
         false ->
             {error, not_soft_deletable}
@@ -461,7 +477,7 @@ do_update_all(RepoMod, Query, Updates) ->
             Shown = kura_redact:update_all_params(Q1, maps:keys(Dumped), Params),
             Source = kura_db:source_name(Q1#kura_query.from),
 
-            case kura_db:query(RepoMod, SQL, Params, Shown, Source) of
+            case kura_db:query(RepoMod, SQL, Params, Shown, Source, Q1#kura_query.from) of
                 #{command := update, num_rows := Count} -> {ok, Count};
                 {error, _} = Err -> Err
             end
@@ -555,7 +571,11 @@ insert_rows(RepoMod, SchemaMod, Fields, Rows, Opts) ->
 
     case Opts of
         #{returning := RetOpt} when RetOpt =:= true; is_list(RetOpt) ->
-            case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod)) of
+            case
+                kura_db:query(
+                    RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod), SchemaMod
+                )
+            of
                 #{command := insert, num_rows := Count, rows := RetRows} ->
                     Loaded = kura_db:load_rows(RepoMod, SchemaMod, RetRows),
                     {ok, Count, Loaded};
@@ -563,7 +583,11 @@ insert_rows(RepoMod, SchemaMod, Fields, Rows, Opts) ->
                     Err
             end;
         #{} ->
-            case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod)) of
+            case
+                kura_db:query(
+                    RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod), SchemaMod
+                )
+            of
                 #{command := insert, num_rows := Count} -> {ok, Count};
                 {error, _} = Err -> Err
             end
@@ -713,7 +737,9 @@ insert_record(RepoMod, CS0 = #kura_changeset{schema = SchemaMod}, Opts) ->
                         SchemaMod, inserted_fields(DumpedChanges, Opts), Params
                     ),
                     case
-                        kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod))
+                        kura_db:query(
+                            RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod), SchemaMod
+                        )
                     of
                         #{command := insert, rows := [Row]} ->
                             Row1 = kura_db:load_row(RepoMod, SchemaMod, Row),
@@ -803,7 +829,11 @@ do_update_query(RepoMod, CS, SchemaMod, Fields, DumpedChanges, KeyClauses) ->
             Shown = kura_redact:write_params(
                 SchemaMod, Fields ++ clause_fields(KeyClauses), Params
             ),
-            case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod)) of
+            case
+                kura_db:query(
+                    RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod), SchemaMod
+                )
+            of
                 #{command := update, rows := [Row]} ->
                     {ok, kura_db:load_row(RepoMod, SchemaMod, Row)};
                 #{command := update, rows := []} ->
@@ -826,7 +856,11 @@ do_update_query(RepoMod, CS, SchemaMod, Fields, DumpedChanges, KeyClauses) ->
             Shown = kura_redact:write_params(
                 SchemaMod, Fields ++ clause_fields(LockClauses), Params
             ),
-            case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod)) of
+            case
+                kura_db:query(
+                    RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod), SchemaMod
+                )
+            of
                 #{command := update, rows := [Row]} ->
                     {ok, kura_db:load_row(RepoMod, SchemaMod, Row)};
                 #{command := update, rows := []} ->
@@ -1061,7 +1095,11 @@ delete_record(RepoMod, SchemaMod, Data) ->
             KeyClauses = tenant_key_clauses(RepoMod, SchemaMod, key_pairs(SchemaMod, Data)),
             {SQL, Params} = kura_query_compiler:delete(RepoMod, SchemaMod, KeyClauses),
             Shown = kura_redact:write_params(SchemaMod, clause_fields(KeyClauses), Params),
-            case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod)) of
+            case
+                kura_db:query(
+                    RepoMod, SQL, Params, Shown, kura_db:source_name(SchemaMod), SchemaMod
+                )
+            of
                 #{command := delete, rows := [Row]} ->
                     Row1 = kura_db:load_row(RepoMod, SchemaMod, Row),
                     case kura_schema:run_after_delete(SchemaMod, Row1) of
@@ -1183,18 +1221,31 @@ dump_change_fields([{K, V} | Rest], {Types, Encryption} = Specs, NonVirtual, Acc
 dump_error_changeset(CS, Action, {Field, Msg}) ->
     {error, kura_changeset:add_error(CS#kura_changeset{action = Action}, Field, Msg)}.
 
+%% One reading of the clock, so inserted_at and updated_at of an insert are
+%% equal whatever type each has.
 maybe_add_timestamps(SchemaMod, Changes, Action) ->
     {OnInsert, OnUpdate} = kura_schema:timestamp_fields(SchemaMod),
-    Now = calendar:universal_time(),
+    Now = os:system_time(microsecond),
     case Action of
-        insert -> stamp(OnInsert, Changes, Now);
-        update -> stamp(OnUpdate, Changes, Now)
+        insert -> stamp(SchemaMod, OnInsert, Changes, Now);
+        update -> stamp(SchemaMod, OnUpdate, Changes, Now)
     end.
 
-stamp([], Changes, _Now) ->
+stamp(_SchemaMod, [], Changes, _Now) ->
     Changes;
-stamp([Field | Rest], Changes, Now) ->
-    stamp(Rest, Changes#{Field => maps:get(Field, Changes, Now)}, Now).
+stamp(SchemaMod, [Field | Rest], Changes, Now) ->
+    Stamped =
+        case Changes of
+            #{Field := Given} -> Given;
+            #{} -> stamped(SchemaMod, Field, Now)
+        end,
+    stamp(SchemaMod, Rest, Changes#{Field => Stamped}, Now).
+
+stamped(SchemaMod, Field, Micros) ->
+    case kura_schema:field_types(SchemaMod) of
+        #{Field := utc_datetime_usec} -> Micros;
+        #{} -> calendar:system_time_to_universal_time(Micros, microsecond)
+    end.
 
 -spec maybe_generate_pk(module(), module(), map()) -> map().
 maybe_generate_pk(RepoMod, SchemaMod, Changes) ->

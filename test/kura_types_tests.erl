@@ -857,3 +857,78 @@ cast_naive_datetime_and_time_keep_the_wall_clock_test_() ->
         ?_assertEqual({ok, {10, 0, 0}}, kura_types:cast(time, ~"10:00:00+02:00")),
         ?_assertEqual({ok, {24, 0, 0}}, kura_types:cast(time, ~"24:00:00"))
     ].
+
+-define(USEC, 1797667200123456).
+
+cast_utc_datetime_usec_test_() ->
+    [
+        ?_assertEqual({ok, ?USEC}, kura_types:cast(utc_datetime_usec, ?USEC)),
+        ?_assertEqual(
+            {ok, ?USEC}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.123456+01:00")
+        ),
+        ?_assertEqual(
+            {ok, 1797670800120000}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.12Z")
+        ),
+        ?_assertEqual(
+            {ok, 1797670800000000}, kura_types:cast(utc_datetime_usec, ~"2026-12-19 09:00:00")
+        ),
+        ?_assertEqual(
+            {ok, 1797670800000000},
+            kura_types:cast(utc_datetime_usec, {{2026, 12, 19}, {9, 0, 0}})
+        ),
+        ?_assertEqual({ok, -1}, kura_types:cast(utc_datetime_usec, ~"1969-12-31T23:59:59.999999Z")),
+        ?_assertEqual(
+            {ok, 1797724800000000}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T24:00:00Z")
+        )
+    ].
+
+cast_utc_datetime_usec_refuses_test_() ->
+    [
+        ?_assertEqual(
+            {error, ~"has more than microsecond precision"},
+            kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.1234567Z")
+        ),
+        ?_assertMatch({error, _}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.Z")),
+        ?_assertMatch({error, _}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00.5Z")),
+        ?_assertMatch({error, _}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T24:00:00.1Z")),
+        ?_assertMatch({error, _}, kura_types:cast(utc_datetime_usec, ~"2026-02-30T00:00:00Z")),
+        ?_assertMatch({error, _}, kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.1a")),
+        ?_assertMatch(
+            {error, _}, kura_types:cast(utc_datetime_usec, {{2026, 2, 30}, {0, 0, 0}})
+        ),
+        ?_assertMatch(
+            {error, _}, kura_types:cast(utc_datetime_usec, {{2026, 1, 1}, {25, 0, 0}})
+        ),
+        ?_assertMatch({error, _}, kura_types:cast(utc_datetime_usec, 1.5))
+    ].
+
+dump_and_load_utc_datetime_usec_test_() ->
+    [
+        ?_assertEqual({ok, ?USEC}, kura_types:dump(utc_datetime_usec, ?USEC)),
+        ?_assertEqual(
+            {ok, 1797670800000000},
+            kura_types:dump(utc_datetime_usec, {{2026, 12, 19}, {9, 0, 0}})
+        ),
+        ?_assertMatch({error, _}, kura_types:dump(utc_datetime_usec, ~"2026-12-19T09:00:00Z")),
+        ?_assertEqual({ok, ?USEC}, kura_types:load(utc_datetime_usec, ?USEC)),
+        ?_assertEqual(~"TIMESTAMPTZ", kura_types:to_pg_type(utc_datetime_usec))
+    ].
+
+load_seconds_types_from_microseconds_test_() ->
+    [
+        ?_assertEqual(
+            {ok, {{2026, 12, 19}, {8, 0, 0}}}, kura_types:load(utc_datetime, ?USEC)
+        ),
+        ?_assertEqual(
+            {ok, {{2026, 12, 19}, {8, 0, 0}}}, kura_types:load(naive_datetime, ?USEC)
+        ),
+        ?_assertEqual({ok, {{1969, 12, 31}, {23, 59, 59}}}, kura_types:load(utc_datetime, -1)),
+        ?_assertEqual({ok, {1, 2, 3}}, kura_types:load(time, 3723000001)),
+        ?_assertEqual({ok, {24, 0, 0}}, kura_types:load(time, 86400000000)),
+        ?_assertMatch({error, _}, kura_types:load(time, -1)),
+        ?_assertEqual(
+            {ok, {{2026, 12, 19}, {8, 0, 0}}},
+            kura_types:load({custom, kura_test_stamp_type}, ?USEC)
+        ),
+        ?_assertEqual({ok, 1999}, kura_types:load({custom, kura_test_money_type}, 1999))
+    ].

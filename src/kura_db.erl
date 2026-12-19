@@ -13,6 +13,7 @@ for pool lookup, sandbox support, telemetry, and type loading.
     query/3,
     query/4,
     query/5,
+    query/6,
     query_on/4,
     query_on/5,
     transaction/2,
@@ -94,16 +95,49 @@ query(RepoMod, SQL, Params, Shown) ->
 -spec query(module(), iodata(), [term()], shown(), source()) ->
     map() | {error, term()}.
 query(RepoMod, SQL, Params, Shown, Source) ->
+    run(RepoMod, SQL, Params, Shown, Source, #{}).
+
+%% As query/5, for a statement whose rows are read through `Schema`. A schema
+%% with a utc_datetime_usec field has its statements decode every timestamp
+%% and time as an integer of microseconds, which kura_types:load/2 reads back
+%% into the tuple of a field that keeps seconds. A column the schema does not
+%% type, such as a select expression, keeps the integer.
+-doc false.
+-spec query(module(), iodata(), [term()], shown(), source(), kura_dialect:table()) ->
+    map() | {error, term()}.
+query(RepoMod, SQL, Params, Shown, Source, Schema) ->
+    run(RepoMod, SQL, Params, Shown, Source, decoding(RepoMod, Schema)).
+
+-doc false.
+-spec decoding(module(), kura_dialect:table()) -> kura_driver:opts().
+decoding(RepoMod, Schema) ->
+    case kura_schema:microseconds(Schema) of
+        true ->
+            ok = microseconds_declared(RepoMod),
+            #{datetime_format => microseconds};
+        false ->
+            #{}
+    end.
+
+microseconds_declared(RepoMod) ->
+    case kura_repo:settings(RepoMod) of
+        #{pool_module := PoolMod} when is_atom(PoolMod) ->
+            kura_capabilities:check_declared(PoolMod, microsecond_timestamps);
+        _ ->
+            ok
+    end.
+
+run(RepoMod, SQL, Params, Shown, Source, Decoding) ->
     Pool = get_pool(RepoMod),
     DriverMod = get_driver_module(RepoMod),
     T0 = erlang:monotonic_time(),
     Result =
         case kura_sandbox:get_conn(Pool) of
             {ok, Conn} ->
-                in_sandbox(DriverMod, Conn, SQL, Params);
+                in_sandbox(DriverMod, Conn, SQL, Params, Decoding);
             not_found ->
                 PoolMod = get_pool_module(RepoMod),
-                DriverMod:query(PoolMod, Pool, SQL, Params, #{decode_opts => ?DECODE_OPTS})
+                DriverMod:query(PoolMod, Pool, SQL, Params, Decoding#{decode_opts => ?DECODE_OPTS})
         end,
     case Shown of
         {redacted, ShownParams} ->
@@ -282,14 +316,14 @@ reduced(Reason) ->
 
 %% Once a statement has ended the sandbox's transaction, nothing meant for it
 %% runs: it would run in autocommit and keep its work.
--spec in_sandbox(module(), kura_pool:conn(), iodata(), [term()]) -> dynamic().
-in_sandbox(DriverMod, Conn, SQL, Params) ->
+-spec in_sandbox(module(), kura_pool:conn(), iodata(), [term()], kura_driver:opts()) -> dynamic().
+in_sandbox(DriverMod, Conn, SQL, Params, Decoding) ->
     case kura_sandbox:ended(Conn) of
         true ->
             error({DriverMod, transaction_ended_by_statement});
         false ->
             try
-                DriverMod:query_on(Conn, SQL, Params, #{
+                DriverMod:query_on(Conn, SQL, Params, Decoding#{
                     decode_opts => ?DECODE_OPTS, transaction => inside
                 })
             catch
@@ -303,7 +337,7 @@ in_sandbox(DriverMod, Conn, SQL, Params) ->
 -spec on_sandbox(module(), kura_pool:conn(), iodata()) -> dynamic().
 on_sandbox(DriverMod, Conn, SQL) ->
     try
-        in_sandbox(DriverMod, Conn, SQL, [])
+        in_sandbox(DriverMod, Conn, SQL, [], #{})
     catch
         error:{DriverMod, transaction_ended_by_statement} -> ended;
         error:transaction_rolled_back -> rolled_back;

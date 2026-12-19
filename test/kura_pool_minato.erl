@@ -91,7 +91,8 @@ capabilities() ->
         transactions,
         savepoints,
         prepared_statements,
-        concurrent_indexes
+        concurrent_indexes,
+        microsecond_timestamps
     ].
 
 -doc """

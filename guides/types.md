@@ -18,6 +18,7 @@ how each one is stored and what it looks like in Erlang.
 | `date` | `DATE` | `TEXT` (ISO 8601) | `{Y, M, D}` |
 | `time` | `TIME` | `TEXT` (ISO 8601) | `{H, M, S}` |
 | `utc_datetime` | `TIMESTAMPTZ` | `TEXT` (ISO 8601) | `calendar:datetime()` |
+| `utc_datetime_usec` | `TIMESTAMPTZ` | unsupported | `integer()` (microseconds since the Unix epoch) |
 | `naive_datetime` | `TIMESTAMP` | `TEXT` (ISO 8601) | `calendar:datetime()` |
 | `uuid` | `UUID` | `TEXT` | `binary()` |
 | `jsonb` | `JSONB` | `TEXT` | `map()` |
@@ -45,6 +46,39 @@ capability. A value is a list of numbers, dimension-checked on cast.
 distance; see [Vector search](query-builder.md#vector-search-pgvector).
 Elements are stored as `float4`, so a value read back from a column is the
 single-precision approximation of what was written, not the exact double.
+
+## Microsecond timestamps
+
+`utc_datetime` keeps whole seconds. `utc_datetime_usec` keeps the
+microseconds PostgreSQL stores, as an integer count of microseconds since
+the Unix epoch, the unit of `os:system_time(microsecond)`:
+
+```erlang
+#kura_field{name = occurred_at, type = utc_datetime_usec}
+
+{ok, 1797667200123456} =
+    kura_types:cast(utc_datetime_usec, ~"2026-12-19T09:00:00.123456+01:00").
+Text = calendar:system_time_to_rfc3339(Micros, [{unit, microsecond}, {offset, "Z"}]).
+```
+
+- Cast takes the integer, a `calendar:datetime()`, or ISO 8601 text with at
+  most six fraction digits. More digits are refused rather than rounded.
+  An integer is read as microseconds: a count of seconds is a time in
+  January 1970.
+- Insert stamps an `inserted_at` or `updated_at` of this type in
+  microseconds, from the same clock reading as its other timestamps.
+- A schema with such a field reads every timestamp of its statements in
+  microseconds and gives the fields that keep seconds their tuples, as
+  before. A column the schema does not type, such as a select expression,
+  comes back as the integer. Raw SQL is unchanged.
+- The backend must declare the `microsecond_timestamps` capability, which
+  kura_postgres does; on any other the schema's statements raise
+  `{kura, {unsupported_capability, microsecond_timestamps, PoolModule}}`.
+- A column made by hand with a precision below 6, such as
+  `TIMESTAMPTZ(3)`, rounds what it stores.
+
+Switching a field between `utc_datetime` and `utc_datetime_usec` needs no
+migration: both are `TIMESTAMPTZ`.
 
 ## Custom types
 

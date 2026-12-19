@@ -51,6 +51,12 @@ Driver-specific options. The minato driver honors `decode_opts` and
 `timeout`, which is a deadline after which the statement is cancelled
 on the server. Other drivers may ignore unknown keys or define their
 own.
+
+kura sends `datetime_format => microseconds` for a statement read through
+a schema with a `utc_datetime_usec` field. The driver then returns every
+timestamp of the statement as an integer of microseconds since the Unix
+epoch and every time as microseconds since midnight. A driver that cannot
+must not declare the `microsecond_timestamps` capability.
 """.
 -type opts() :: map().
 

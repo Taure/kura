@@ -56,6 +56,22 @@ local_changes("kura_driver_minato.erl") ->
             """
         }
     ];
+%% Declared ahead of the kura_postgres release that declares it, so the
+%% utc_datetime_usec tests run on this pool.
+local_changes("kura_pool_minato.erl") ->
+    [
+        {
+            ~"""
+                    concurrent_indexes,
+                    microsecond_timestamps
+                ].
+            """,
+            ~"""
+                    concurrent_indexes
+                ].
+            """
+        }
+    ];
 local_changes(_File) ->
     [].
 
