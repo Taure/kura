@@ -23,8 +23,8 @@ released() ->
             ~"07dfe30e2d1c58722929e4d91146afc9d43a753a750c91ba8ea3776486b15f1f"}
     ].
 
-%% {What the copy says, what the release says}: two map lookups written
-%% without the result tuple ELP reports.
+%% {What the copy says, what the release says}: a map lookup written without
+%% the result tuple ELP reports, and the decoding options the copy carries.
 local_changes("kura_driver_minato.erl") ->
     [
         {

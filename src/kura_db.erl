@@ -1047,6 +1047,10 @@ loaded_stored(K, V, Types, Specs, Dialect) ->
 erlang_form(_Dialect, _Type, null) -> null;
 erlang_form(Dialect, Type, V) -> Dialect:load_stored(Type, V).
 
+%% A driver that ignored microsecond_columns would have dropped the fraction:
+%% raised rather than kept, since a seconds tuple there is a lost value.
+load_field(utc_datetime_usec, {{_, _, _}, {_, _, _}}, _Specs, K) ->
+    erlang:error({kura, {microseconds_not_decoded, K}});
 load_field(Type, V, Specs, K) ->
     case Specs of
         #{K := #{context := Context}} -> kura_types:load(Type, V, Context);

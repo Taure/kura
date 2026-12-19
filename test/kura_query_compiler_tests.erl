@@ -22,7 +22,9 @@
 ]).
 
 -define(REPO, my_test_repo).
--define(FACTS, #{shown => plain, source => undefined, tenant_scoped => []}).
+-define(FACTS, #{
+    shown => plain, source => undefined, tenant_scoped => [], microsecond_columns => []
+}).
 
 set_repo_dialect(Dialect) ->
     application:set_env(kura, repos, #{?REPO => #{dialect => Dialect}}).
@@ -169,9 +171,19 @@ every_shown_and_source_is_read_back_test_() ->
             end
         end
      || Facts <- [
-            #{shown => plain, source => undefined, tenant_scoped => []},
-            #{shown => redacted, source => ~"users", tenant_scoped => [users]},
-            #{shown => hidden, source => ~"users", tenant_scoped => [users, ~"orders"]}
+            #{shown => plain, source => undefined, tenant_scoped => [], microsecond_columns => []},
+            #{
+                shown => redacted,
+                source => ~"users",
+                tenant_scoped => [users],
+                microsecond_columns => []
+            },
+            #{
+                shown => hidden,
+                source => ~"users",
+                tenant_scoped => [users, ~"orders"],
+                microsecond_columns => []
+            }
         ]
     ].
 
@@ -951,3 +963,27 @@ bulk_write_on_a_where_filter_compiles_test() ->
     after
         unset_repo()
     end.
+
+microsecond_columns_test_() ->
+    Usec = kura_query:from(kura_test_usec_schema),
+    Renamed = kura_query:from(kura_test_usec_renamed_schema),
+    Joined = kura_query:join(Renamed, inner, kura_test_usec_schema, {id, id}),
+    Columns = fun kura_query_compiler:microsecond_columns/1,
+    [
+        ?_assertEqual(
+            [~"deleted_at", ~"inserted_at", ~"moments", ~"occurred_at"], lists:sort(Columns(Usec))
+        ),
+        ?_assertEqual([~"occurred"], Columns(Renamed)),
+        ?_assertEqual([~"occurred"], Columns(Renamed#kura_query{select = [occurred_at]})),
+        ?_assertEqual([], Columns(Usec#kura_query{select = [seen_at, id]})),
+        ?_assertEqual(
+            [~"max"], Columns(Usec#kura_query{select = [{max, occurred_at}, {count, '*'}]})
+        ),
+        ?_assertEqual([], Columns(Usec#kura_query{select = [{max, seen_at}]})),
+        ?_assertEqual(
+            [~"at"], Columns(kura_query:select_expr(Usec, [{at, occurred_at}, {seen, seen_at}]))
+        ),
+        ?_assertEqual([~"ms"], Columns(kura_query:select_expr(Joined, [{ms, moments}]))),
+        ?_assertEqual([~"occurred"], Columns(Joined)),
+        ?_assertEqual([], Columns(kura_query:from(~"usec_events")))
+    ].

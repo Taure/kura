@@ -5,11 +5,13 @@ through a schema, and the fields beside it that keep seconds read as before.
 """.
 
 -include_lib("eunit/include/eunit.hrl").
+-include("kura.hrl").
 
 -define(SCHEMA, kura_test_usec_schema).
 -define(TEXT, ~"2026-12-19T09:00:00.123456+01:00").
 -define(MICROS, 1797667200123456).
 -define(SEEN, {{2026, 12, 19}, {8, 0, 0}}).
+-define(RENAMED, kura_test_usec_renamed_schema).
 
 usec_test_() ->
     {setup, fun setup/0, fun teardown/1, fun(_) ->
@@ -31,7 +33,10 @@ usec_test_() ->
             {"the sandbox reads microseconds", fun t_sandbox/0},
             {"a cursor tells rows of one second apart", fun t_cursor/0},
             {"delete_all on a microsecond value", fun t_delete_all/0},
-            {"only the named columns of a select are microseconds", fun t_select_expr/0}
+            {"only the named columns of a select are microseconds", fun t_select_expr/0},
+            {"an alias, a min and a joined field keep microseconds", fun t_alias/0},
+            {"a renamed microsecond column", fun t_renamed/0},
+            {"a microsecond field read as seconds raises", fun t_seconds_raise/0}
         ]
     end}.
 
@@ -40,6 +45,10 @@ setup() ->
     application:ensure_all_started(kura),
     kura_test_repo:start(),
     {ok, _} = kura_test_repo:query("DROP TABLE IF EXISTS usec_events", []),
+    {ok, _} = kura_test_repo:query("DROP TABLE IF EXISTS usec_renamed", []),
+    {ok, _} = kura_test_repo:query(
+        "CREATE TABLE usec_renamed (id BIGINT PRIMARY KEY, occurred TIMESTAMPTZ)", []
+    ),
     {ok, _} = kura_test_repo:query(
         "CREATE TABLE usec_events ("
         "  id BIGSERIAL PRIMARY KEY,"
@@ -58,6 +67,7 @@ setup() ->
 
 teardown(_) ->
     {ok, _} = kura_test_repo:query("DROP TABLE IF EXISTS usec_events", []),
+    {ok, _} = kura_test_repo:query("DROP TABLE IF EXISTS usec_renamed", []),
     ok.
 
 params() ->
@@ -234,6 +244,47 @@ t_select_expr() ->
     {ok, [Row]} = kura_test_repo:all(Q),
     ?assertEqual(?MICROS, maps:get(occurred_at, Row)),
     ?assertEqual(?SEEN, maps:get(seen, Row)).
+
+t_alias() ->
+    {ok, #{id := Id}} = insert(),
+    Q = kura_query:where(kura_query:from(?SCHEMA), {id, '=', Id}),
+    {ok, [Row]} = kura_test_repo:all(kura_query:select_expr(Q, [{at, occurred_at}])),
+    ?assertEqual(?MICROS, maps:get(at, Row)),
+    {ok, [Min]} = kura_test_repo:all(Q#kura_query{select = [{min, occurred_at}, {max, seen_at}]}),
+    ?assertEqual(?MICROS, maps:get(min, Min)),
+    ?assertEqual(?SEEN, maps:get(max, Min)),
+    {ok, _} = kura_test_repo:insert(
+        kura_changeset:cast(?RENAMED, #{}, #{id => Id, occurred_at => ?MICROS}, [id, occurred_at])
+    ),
+    Joined = kura_query:select_expr(
+        kura_query:where(
+            kura_query:join(kura_query:from(?RENAMED), inner, ?SCHEMA, {id, id}),
+            {id, '=', Id}
+        ),
+        [{ms, moments}, {seen, seen_at}]
+    ),
+    {ok, [J]} = kura_test_repo:all(Joined),
+    ?assertEqual([?MICROS, ?MICROS + 1], maps:get(ms, J)),
+    ?assertEqual(?SEEN, maps:get(seen, J)).
+
+t_renamed() ->
+    Id = 900002,
+    CS = kura_changeset:cast(?RENAMED, #{}, #{id => Id, occurred_at => ?TEXT}, [id, occurred_at]),
+    {ok, Inserted} = kura_test_repo:insert(CS),
+    ?assertEqual(?MICROS, maps:get(occurred_at, Inserted)),
+    {ok, Got} = kura_test_repo:get(?RENAMED, Id),
+    ?assertEqual(?MICROS, maps:get(occurred_at, Got)),
+    Q = kura_query:where(kura_query:from(?RENAMED), {id, '=', Id}),
+    {ok, [Selected]} = kura_test_repo:all(Q#kura_query{select = [occurred_at]}),
+    ?assertEqual(?MICROS, maps:get(occurred_at, Selected)),
+    ?assertEqual({ok, ?MICROS}, kura_repo_worker:aggregate(kura_test_repo, Q, {max, occurred_at})).
+
+t_seconds_raise() ->
+    {ok, #{id := Id}} = insert(),
+    {ok, [Raw]} = kura_test_repo:query("SELECT * FROM usec_events WHERE id = $1", [Id]),
+    ?assertError(
+        {kura, {microseconds_not_decoded, _}}, kura_db:load_row(?SCHEMA, Raw)
+    ).
 
 t_raw() ->
     {ok, #{id := Id}} = insert(),

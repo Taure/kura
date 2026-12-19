@@ -104,11 +104,12 @@ start(RepoMod) ->
 -doc "Execute a query and return all matching rows.".
 -spec all(module(), #kura_query{}) -> {ok, [map()]} | {error, term()}.
 all(RepoMod, Query) ->
-    {SQL, Params, #{shown := Mode, source := Source}} =
+    {SQL, Params, #{shown := Mode, source := Source, microsecond_columns := Exact}} =
         kura_query_compiler:statement(RepoMod, scope_read(Query)),
 
     Schema = Query#kura_query.from,
-    case kura_db:query(RepoMod, SQL, Params, kura_redact:shown(Mode, Params), Source, Schema) of
+    Shown = kura_redact:shown(Mode, Params),
+    case kura_db:query(RepoMod, SQL, Params, Shown, Source, {columns, Exact}) of
         #{command := select, rows := Rows} ->
             Loaded = kura_db:load_rows(RepoMod, Schema, Rows),
             case Query#kura_query.preloads of
@@ -227,9 +228,10 @@ aggregate(RepoMod, Query, {Agg, Field}) ->
     },
     {SQL, Params} = kura_query_compiler:to_sql(RepoMod, scope_read(AggQ)),
     Shown = kura_redact:query_params(AggQ, Params),
-    Schema = AggQ#kura_query.from,
-    Exact = {columns, microsecond_result(Schema, Agg, Field)},
-    case kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(Schema), Exact) of
+    Exact = {columns, kura_query_compiler:microsecond_columns(AggQ)},
+    case
+        kura_db:query(RepoMod, SQL, Params, Shown, kura_db:source_name(AggQ#kura_query.from), Exact)
+    of
         #{rows := [Row]} -> {ok, maps:get(Agg, Row)};
         #{rows := []} -> {ok, nil};
         {error, _} = Err -> Err
@@ -265,17 +267,6 @@ count(RepoMod, Query) ->
         {ok, N} when is_integer(N) -> {ok, N};
         {error, _} = Err -> Err
     end.
-
-%% The min or max of a utc_datetime_usec field is one, in microseconds.
-microsecond_result(Schema, Agg, Field) when
-    (Agg =:= min orelse Agg =:= max), is_atom(Schema), is_atom(Field)
-->
-    case kura_schema:is_schema(Schema) andalso kura_schema:field_types(Schema) of
-        #{Field := utc_datetime_usec} -> [atom_to_binary(Agg)];
-        _ -> []
-    end;
-microsecond_result(_Schema, _Agg, _Field) ->
-    [].
 
 -doc """
 Soft-delete a record by setting `deleted_at` to the current timestamp.

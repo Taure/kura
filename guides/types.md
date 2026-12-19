@@ -67,14 +67,21 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
   rather than rounded. An integer is read as microseconds: a count of
   seconds is a time in January 1970, and `erlang:system_time()`, in
   nanoseconds, is refused as out of range.
-- Insert and update stamp an `inserted_at` or `updated_at` of this type,
-  and `soft_delete` a `deleted_at`, in microseconds, from the same clock
-  reading as the record's other timestamps.
+- Insert and update stamp an `inserted_at` or `updated_at` of this type in
+  microseconds, both from one clock reading. `soft_delete` stamps a
+  `deleted_at` of this type from its own reading, so it can be a few
+  microseconds before the `updated_at` the same call writes.
 - kura asks the driver for these columns, by name, in microseconds. Every
   other column of the statement decodes as before, so adding such a field
-  changes nothing else a schema reads. A column of another table, or a
-  select expression, with the same name as one of them comes back in
-  microseconds too.
+  changes nothing else a schema reads. The name is the one the statement
+  gives the column: a renamed column, an alias in `select_expr`, a field of
+  a joined schema, and `min` or `max` over such a field all keep their
+  microseconds. Any other column with the same name as one of them, such as
+  a fragment aliased to it, comes back in microseconds too.
+- A field of this type that arrives as a `calendar:datetime()`, which a
+  driver that ignores the request returns, raises
+  `{kura, {microseconds_not_decoded, Field}}` rather than load a time with
+  its fraction gone.
 - The backend must declare the `microsecond_timestamps` capability:
   kura_postgres does from the release that declares it, kura_sqlite does
   not yet. On any other backend the schema's statements raise
@@ -84,7 +91,10 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
 
 Both types are `TIMESTAMPTZ`, so switching a field between them changes no
 column. Until rebar3_kura treats them as the same, `rebar3 kura compile`
-writes a `modify_column` for the switch: delete it from the migration.
+writes a `modify_column` for the switch. Keep it: deleting it makes the next
+compile write it again. It runs as an `ALTER COLUMN ... TYPE TIMESTAMPTZ` to
+the type the column already has, which rewrites nothing but takes the
+table's `ACCESS EXCLUSIVE` lock for the moment it runs.
 
 ## Custom types
 

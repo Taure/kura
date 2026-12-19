@@ -248,6 +248,14 @@ microsecond_fields_need_the_declaration_test_() ->
      || Pool <- [?UNDATED, ?CURRENT]
     ].
 
+microsecond_fields_need_a_pool_module_test_() ->
+    with_pool(#{}, [
+        ?_assertError(
+            {no_pool_module_configured, ?REPO},
+            kura_repo_worker:all(?REPO, kura_query:from(kura_test_usec_schema))
+        )
+    ]).
+
 check_declared_test_() ->
     [
         ?_assertEqual(ok, kura_capabilities:check_declared(?CURRENT, returning)),
