@@ -23,8 +23,8 @@ released() ->
             ~"07dfe30e2d1c58722929e4d91146afc9d43a753a750c91ba8ea3776486b15f1f"}
     ].
 
-%% {What the copy says, what the release says}: two map lookups written
-%% without the result tuple ELP reports.
+%% {What the copy says, what the release says}: a map lookup written without
+%% the result tuple ELP reports, and the decoding options the copy carries.
 local_changes("kura_driver_minato.erl") ->
     [
         {
@@ -43,6 +43,16 @@ local_changes("kura_driver_minato.erl") ->
         },
         {
             ~"""
+                Carried = maps:with(
+                    [timeout, uuid_format, datetime_format, microsecond_columns, numeric_format], Opts
+                ),
+            """,
+            ~"""
+                Carried = maps:with([timeout, uuid_format, datetime_format, numeric_format], Opts),
+            """
+        },
+        {
+            ~"""
                 case Config of
                     #{password := Password} -> Base#{password => binary(Password)};
                     #{} -> Base
@@ -53,6 +63,22 @@ local_changes("kura_driver_minato.erl") ->
                     {ok, Password} -> Base#{password => binary(Password)};
                     error -> Base
                 end.
+            """
+        }
+    ];
+%% Declared ahead of the kura_postgres release that declares it, so the
+%% utc_datetime_usec tests run on this pool.
+local_changes("kura_pool_minato.erl") ->
+    [
+        {
+            ~"""
+                    concurrent_indexes,
+                    microsecond_timestamps
+                ].
+            """,
+            ~"""
+                    concurrent_indexes
+                ].
             """
         }
     ];

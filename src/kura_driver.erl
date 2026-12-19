@@ -51,6 +51,14 @@ Driver-specific options. The minato driver honors `decode_opts` and
 `timeout`, which is a deadline after which the statement is cancelled
 on the server. Other drivers may ignore unknown keys or define their
 own.
+
+kura sends `microsecond_columns`, a list of column names, for a statement
+whose result has a column holding a `utc_datetime_usec` value: the columns
+a write returns, or those of a read, under the names the statement gives
+them. The driver returns those columns' timestamps, and arrays of them, as
+integers of microseconds since the Unix epoch, and every other column as it
+would without the option. A backend whose driver cannot leaves
+`microsecond_timestamps` out of its pool module's capabilities.
 """.
 -type opts() :: map().
 

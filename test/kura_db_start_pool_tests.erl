@@ -546,6 +546,33 @@ legacy_flat_config_on_another_dialect_is_not_filled_test() ->
     end),
     ?assertEqual([], Events).
 
+a_started_pool_drops_the_query_cache_test() ->
+    kura_query_cache:init(),
+    Key = {kura_db_failing_repo, undefined, cached_query},
+    Flat = [
+        {repo, kura_db_failing_repo},
+        {dialect, kura_test_sqlite_dialect},
+        {pool_module, ?MODULE}
+    ],
+    try
+        _ = with_captured_logs(fun() ->
+            with_flat_env(Flat, fun() ->
+                Facts = #{
+                    shown => plain,
+                    source => undefined,
+                    tenant_scoped => [],
+                    microsecond_columns => []
+                },
+                kura_query_cache:put(Key, {~"SQL", [], Facts}),
+                ?assertMatch({ok, _}, kura_query_cache:get(Key)),
+                ?assertEqual(ok, kura_db:start_pool(kura_db_failing_repo))
+            end)
+        end),
+        ?assertEqual(miss, kura_query_cache:get(Key))
+    after
+        kura_query_cache:flush()
+    end.
+
 repos_map_pg_config_is_not_filled_test() ->
     Flat = [
         {repo, kura_db_failing_repo},

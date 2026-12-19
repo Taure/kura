@@ -6,6 +6,18 @@ a release's changes by commit subject, as git-cliff groups them; this
 guide is written by hand and says what to do about them. For the move
 from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
+## After 2.34.1
+
+### New API
+
+- The `utc_datetime_usec` type keeps a timestamp to the microsecond, as an
+  integer of microseconds since the Unix epoch. See [Microsecond
+  timestamps](types.md#microsecond-timestamps). It needs a backend that
+  declares `microsecond_timestamps`: a kura_postgres release that declares
+  it, and no kura_sqlite release yet.
+- A backend's driver receives `microsecond_columns`, the column names to
+  decode in microseconds. See `t:kura_driver:opts/0`.
+
 ## After 2.32.0
 
 ### Behaviour that changes

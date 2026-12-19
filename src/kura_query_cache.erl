@@ -66,7 +66,7 @@ out about the shape, or a shape that cannot be cached.
 %% with none, is dropped when it is read: it was stored by another release
 %% of kura. Raise it whenever an entry changes: in what it holds, or in how
 %% the compiler works out the SQL, the template or the facts.
--define(FORMAT, 1).
+-define(FORMAT, 2).
 -define(NO_ENTRY, '$kura_no_entry').
 
 -doc """
@@ -121,12 +121,19 @@ dropped(Key) ->
     miss.
 
 -spec readable(term()) -> boolean().
-readable(#{shown := Shown, source := Source, tenant_scoped := Scoped}) ->
+readable(#{
+    shown := Shown, source := Source, tenant_scoped := Scoped, microsecond_columns := Columns
+}) ->
     (Shown =:= plain orelse Shown =:= redacted orelse Shown =:= hidden) andalso
         (Source =:= undefined orelse is_binary(Source)) andalso
-        sources(Scoped);
+        sources(Scoped) andalso
+        columns(Columns);
 readable(_Facts) ->
     false.
+
+-spec columns(term()) -> boolean().
+columns([Column | Columns]) when is_binary(Column) -> columns(Columns);
+columns(Columns) -> Columns =:= [].
 
 -spec sources(term()) -> boolean().
 sources([Source | Sources]) when is_atom(Source); is_binary(Source) -> sources(Sources);
