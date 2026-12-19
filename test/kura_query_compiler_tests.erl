@@ -1020,5 +1020,27 @@ microsecond_columns_test_() ->
         ?_assertEqual([], Columns(Usec#kura_query{select = [{count, occurred_at}]})),
         ?_assertEqual([~"moments"], Columns(Joined#kura_query{select = [moments]})),
         ?_assertEqual([~"occurred_at"], Columns(Other#kura_query{select = [id, occurred_at]})),
-        ?_assertEqual([~"at"], Columns(kura_query:select_expr(Other, [{at, occurred_at}])))
+        ?_assertEqual([~"at"], Columns(kura_query:select_expr(Other, [{at, occurred_at}]))),
+        ?_assertEqual(
+            [~"occurred"],
+            Columns(kura_query:select_expr(Renamed, [{occurred, {fragment, ~"now()", []}}]))
+        ),
+        ?_assertEqual([], Columns(kura_query:select_expr(Renamed, [{seen, occurred_at}]))),
+        ?_assertEqual([], Columns(kura_query:select_expr(Renamed, [{seen_at, occurred_at}])))
     ].
+
+to_sql_cached_hit_with_microsecond_columns_test() ->
+    set_repo_dialect(kura_dialect_pg),
+    kura_query_cache:init(),
+    try
+        Q = #kura_query{from = cache_usec_hit_schema},
+        Facts = maps:put(microsecond_columns, [~"at", ~"moments"], ?FACTS),
+        Key = {?REPO, kura_tenant:get_tenant(), Q},
+        kura_query_cache:put(Key, {~"PRE_BAKED_SQL", [pre_baked_param], Facts}),
+        ?assertEqual(
+            {~"PRE_BAKED_SQL", [pre_baked_param], Facts}, kura_query_compiler:statement(?REPO, Q)
+        )
+    after
+        kura_query_cache:flush(),
+        unset_repo()
+    end.

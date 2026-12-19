@@ -77,7 +77,8 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
   name is the one the statement gives the column: a renamed column, an alias
   in `select_expr`, a field of a joined schema, and `min` or `max` over such
   a field all keep their microseconds. A `select_expr` alias that is a field
-  of the schema read is decoded as that field is, whatever the expression.
+  of the schema read, or a renamed field's column, is decoded as that field
+  is, whatever the expression.
   A column of another table with the same name comes back in microseconds
   too.
 - A field of this type, or an array of them, that arrives as a
@@ -87,7 +88,7 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
   and so does raw SQL: `kura_db:load_row/2` on the rows of
   `Repo:query(SQL, Params)` raises for such a field, because nothing asked
   the driver for microseconds. Read those rows through a query, or select
-  the column as `(EXTRACT(EPOCH FROM col) * 1000000)::bigint`.
+  a single value as `(EXTRACT(EPOCH FROM col) * 1000000)::bigint`.
 - The backend must declare the `microsecond_timestamps` capability:
   kura_postgres does from the release that declares it, kura_sqlite does
   not yet. On any other backend a statement that reads a schema with such a

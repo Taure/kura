@@ -10,5 +10,6 @@ table() -> ~"usec_renamed".
 fields() ->
     [
         #kura_field{name = id, type = id, primary_key = true, nullable = false},
-        #kura_field{name = occurred_at, column = ~"occurred", type = utc_datetime_usec}
+        #kura_field{name = occurred_at, column = ~"occurred", type = utc_datetime_usec},
+        #kura_field{name = seen_at, column = ~"seen", type = utc_datetime}
     ].

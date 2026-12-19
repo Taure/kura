@@ -87,22 +87,9 @@ to_sql(RepoMod, Query) ->
 check_capabilities(RepoMod, Query) ->
     case kura_repo:settings(RepoMod) of
         #{pool_module := PoolMod} when is_atom(PoolMod) ->
-            ok = kura_capabilities:check_query(PoolMod, Query),
-            microseconds_declared(PoolMod, Query);
+            kura_capabilities:check_query(PoolMod, Query);
         _ ->
             ok
-    end.
-
-%% Whether or not it returns one, a query that reads a schema with a
-%% utc_datetime_usec field needs the capability: a filter on the field binds
-%% an integer, which a backend storing the time another way compares wrongly.
--spec microseconds_declared(module(), #kura_query{}) -> ok.
-microseconds_declared(PoolMod, Query) ->
-    case
-        [S || {_Role, S} <- kura_query:sources(Query), kura_schema:microsecond_columns(S) =/= []]
-    of
-        [] -> ok;
-        [_ | _] -> kura_capabilities:check_declared(PoolMod, microsecond_timestamps)
     end.
 
 %% Compiles without the distance and encrypted checks; every caller has
@@ -192,14 +179,17 @@ facts(Query) ->
 The names of `Query`'s result columns that hold a `utc_datetime_usec` value,
 as the statement names them: a field's column, or its alias in a select
 expression, or `min` and `max` over such a field. A field the from schema does
-not have is looked for in the joined schemas.
+not have is looked for in the joined schemas. A select expression's alias
+that the from schema loads as one of its fields, by the field's name or by its
+column's, is named exactly when that field is `utc_datetime_usec`, whatever
+the expression.
 """.
 -spec microsecond_columns(#kura_query{}) -> [binary()].
 microsecond_columns(#kura_query{from = From, select = []}) ->
     kura_schema:microsecond_columns(From);
 microsecond_columns(#kura_query{from = From, select = {exprs, Exprs}} = Query) ->
     Types = selectable_types(Query),
-    Loaded = schema_types(From),
+    Loaded = loaded_as(From),
     lists:usort([
         atom_to_binary(Alias)
      || {Alias, Expr} <- Exprs, is_atom(Alias), microsecond_alias(Alias, Expr, Loaded, Types)
@@ -232,10 +222,22 @@ selected_column(Field, From) ->
 
 %% An alias the from schema has as a field is loaded as that field, so it is
 %% read in microseconds exactly when that field is.
-microsecond_alias(Alias, _Expr, Loaded, _Types) when is_map_key(Alias, Loaded) ->
-    microsecond_field(Alias, Loaded);
-microsecond_alias(_Alias, Expr, _Loaded, Types) ->
-    microsecond_expr(Expr, Types).
+microsecond_alias(Alias, Expr, {Loaded, ByColumn}, Types) ->
+    Field = maps:get(atom_to_binary(Alias), ByColumn, Alias),
+    case is_map_key(Field, Loaded) of
+        true -> microsecond_field(Field, Loaded);
+        false -> microsecond_expr(Expr, Types)
+    end.
+
+%% The from schema's field types, and its renamed columns by name, which is
+%% how kura_db loads a row: a key that is a renamed column is that field.
+loaded_as(From) when is_atom(From) ->
+    case kura_schema:load_plan(From) of
+        {Types, _Specs, ByColumn} -> {Types, ByColumn};
+        undefined -> {#{}, #{}}
+    end;
+loaded_as(_Table) ->
+    {#{}, #{}}.
 
 microsecond_expr(Field, Types) when is_atom(Field) ->
     microsecond_field(Field, Types);

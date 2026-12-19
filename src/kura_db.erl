@@ -441,7 +441,11 @@ start_pool(Repo) ->
     case resolved(Repo) of
         {ok, Pool, Config, Filled} ->
             ok = legacy_defaults_filled(Repo, Filled),
-            start_pool(Repo, Pool, Config);
+            Started = start_pool(Repo, Pool, Config),
+            %% A cached statement was checked against the pool module the repo
+            %% had then, and this one may declare less.
+            ok = kura_query_cache:flush(),
+            Started;
         {error, Failed, Stack} ->
             ok = not_started(Repo, undefined, #{reason => Failed, stacktrace => arities(Stack)}),
             {error, Failed}
@@ -1052,17 +1056,20 @@ erlang_form(Dialect, Type, V) -> Dialect:load_stored(Type, V).
 
 %% A driver that ignored microsecond_columns would have dropped the fraction:
 %% raised rather than kept, since a seconds tuple there is a lost value.
-load_field(utc_datetime_usec, {{_, _, _}, {_, _, _}}, _Specs, K) ->
-    erlang:error({kura, {microseconds_not_decoded, K}});
-load_field({array, utc_datetime_usec}, [_ | _] = V, Specs, K) ->
-    case [E || {{_, _, _}, {_, _, _}} = E <- V] of
-        [] -> loaded_field({array, utc_datetime_usec}, V, Specs, K);
-        [_ | _] -> erlang:error({kura, {microseconds_not_decoded, K}})
-    end;
 load_field(Type, V, Specs, K) ->
-    loaded_field(Type, V, Specs, K).
+    case lost_fraction(Type, V) of
+        true -> erlang:error({kura, {microseconds_not_decoded, K}});
+        false -> typed_load(Type, V, Specs, K)
+    end.
 
-loaded_field(Type, V, Specs, K) ->
+lost_fraction(utc_datetime_usec, {{_, _, _}, {_, _, _}}) -> true;
+lost_fraction({array, utc_datetime_usec}, [_ | _] = V) -> lists:any(fun seconds/1, V);
+lost_fraction(_Type, _V) -> false.
+
+seconds({{_, _, _}, {_, _, _}}) -> true;
+seconds(_V) -> false.
+
+typed_load(Type, V, Specs, K) ->
     case Specs of
         #{K := #{context := Context}} -> kura_types:load(Type, V, Context);
         #{} -> kura_types:load(Type, V)

@@ -260,6 +260,43 @@ microsecond_fields_need_the_declaration_test_() ->
      || Pool <- [?UNDATED, ?CURRENT]
     ].
 
+microsecond_fields_are_checked_whatever_the_model_test_() ->
+    Usec = kura_query:where(kura_query:from(kura_test_usec_schema), {occurred_at, '>', 1}),
+    [
+        ?_assertError(
+            {kura, {unsupported_capability, microsecond_timestamps, Pool}},
+            kura_capabilities:check_query(Pool, Usec)
+        )
+     || Pool <- [?UNDATED, ?CURRENT]
+    ] ++
+        [?_assertEqual(ok, kura_capabilities:check_query(kura_pool_minato, Usec))].
+
+a_query_without_microsecond_fields_needs_no_declaration_test_() ->
+    Joined = kura_query:join(from(), inner, kura_test_schema, {id, id}),
+    Nested = kura_query:where(from(), {id, in, {subquery, kura_query:select(from(), [id])}}),
+    [
+        with_pool(#{pool_module => Pool}, [
+            ?_assertMatch({_, _}, kura_query_compiler:to_sql(?REPO, Q))
+         || Q <- [from(), Joined, Nested]
+        ])
+     || Pool <- [?UNDATED, ?CURRENT]
+    ].
+
+a_refused_shape_is_refused_again_test_() ->
+    Q = kura_query:select(
+        kura_query:where(kura_query:from(kura_test_usec_schema), {occurred_at, '>', 1}), [id]
+    ),
+    with_pool(#{pool_module => ?UNDATED}, [
+        ?_assertError(
+            {kura, {unsupported_capability, microsecond_timestamps, ?UNDATED}},
+            kura_query_compiler:statement(?REPO, Q)
+        ),
+        ?_assertError(
+            {kura, {unsupported_capability, microsecond_timestamps, ?UNDATED}},
+            kura_query_compiler:statement(?REPO, Q)
+        )
+    ]).
+
 microsecond_fields_need_a_pool_module_test_() ->
     with_pool(#{}, [
         ?_assertError(

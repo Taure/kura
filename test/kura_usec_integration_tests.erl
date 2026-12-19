@@ -38,7 +38,8 @@ usec_test_() ->
             {"a renamed microsecond column", fun t_renamed/0},
             {"a microsecond field read as seconds raises", fun t_seconds_raise/0},
             {"a fragment aliased to a microsecond field", fun t_fragment_alias/0},
-            {"each named column is one the statement returns", fun t_named_columns/0}
+            {"each named column is one the statement returns", fun t_named_columns/0},
+            {"an alias that is a renamed column loads as its field", fun t_column_alias/0}
         ]
     end}.
 
@@ -49,7 +50,8 @@ setup() ->
     {ok, _} = kura_test_repo:query("DROP TABLE IF EXISTS usec_events", []),
     {ok, _} = kura_test_repo:query("DROP TABLE IF EXISTS usec_renamed", []),
     {ok, _} = kura_test_repo:query(
-        "CREATE TABLE usec_renamed (id BIGINT PRIMARY KEY, occurred TIMESTAMPTZ)", []
+        "CREATE TABLE usec_renamed (id BIGINT PRIMARY KEY, occurred TIMESTAMPTZ, seen TIMESTAMPTZ)",
+        []
     ),
     {ok, _} = kura_test_repo:query(
         "CREATE TABLE usec_events ("
@@ -263,11 +265,11 @@ t_alias() ->
             kura_query:join(kura_query:from(?RENAMED), inner, ?SCHEMA, {id, id}),
             {id, '=', Id}
         ),
-        [{ms, moments}, {seen, seen_at}]
+        [{ms, moments}, {local, local_at}]
     ),
     {ok, [J]} = kura_test_repo:all(Joined),
     ?assertEqual([?MICROS, ?MICROS + 1], maps:get(ms, J)),
-    ?assertEqual(?SEEN, maps:get(seen, J)).
+    ?assertMatch({{_, _, _}, {_, _, _}}, maps:get(local, J)).
 
 t_renamed() ->
     Id = 900002,
@@ -296,6 +298,25 @@ t_fragment_alias() ->
     ),
     ?assertEqual(?MICROS, maps:get(occurred_at, Row)),
     ?assertEqual(?SEEN, maps:get(s, Row)).
+
+t_column_alias() ->
+    Id = 900003,
+    {ok, _} = kura_test_repo:insert(
+        kura_changeset:cast(
+            ?RENAMED,
+            #{},
+            #{id => Id, occurred_at => ?MICROS, seen_at => ?SEEN},
+            [id, occurred_at, seen_at]
+        )
+    ),
+    Q = kura_query:where(kura_query:from(?RENAMED), {id, '=', Id}),
+    {ok, [Row]} = kura_test_repo:all(
+        kura_query:select_expr(Q, [
+            {occurred, {fragment, ~"occurred", []}}, {seen, {fragment, ~"occurred", []}}
+        ])
+    ),
+    ?assertEqual(?MICROS, maps:get(occurred_at, Row)),
+    ?assertMatch({{2026, 12, 19}, {8, 0, _}}, maps:get(seen_at, Row)).
 
 %% The compiler names result columns as the dialect writes them; a name that
 %% matched no column would leave that value in seconds.
