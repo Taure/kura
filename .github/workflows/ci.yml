@@ -7,11 +7,6 @@ on:
     branches: [main]
   pull_request:
     branches: [main, next]
-    paths-ignore:
-      - '**.md'
-      - 'guides/**'
-      - 'LICENSE'
-      - '.gitignore'
 
   # paths-ignore means a docs-only stretch produces no CI run at all, so a
   # dependency moving underneath a pin goes unnoticed. A weekly run catches
@@ -25,7 +20,7 @@ permissions:
 
 jobs:
   ci:
-    uses: Taure/erlang-ci/.github/workflows/ci.yml@v2.11.0
+    uses: Taure/erlang-ci/.github/workflows/ci.yml@v2.13.1
     # The most a job of that workflow may ask for, not what each one gets.
     # Two of its jobs declare a write scope, and GitHub refuses the run
     # unless the caller grants them: dependency-submission (contents: write,
@@ -37,7 +32,7 @@ jobs:
       pull-requests: write
     with:
       version-file: '.tool-versions'
-      otp-matrix: '["28", "29"]'
+      otp-matrix: '["28", "29.2.1"]'
       enable-ct: true
       # Run through proctor, which leaves out the modules tagged bench.
       eunit-shards: 2
@@ -111,14 +106,14 @@ jobs:
   release:
     needs: [ci, postgres]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: Taure/erlang-ci/.github/workflows/release.yml@v2.11.0
+    uses: Taure/erlang-ci/.github/workflows/release.yml@v2.13.1
     permissions:
       contents: write
 
   hex-publish:
     needs: release
     if: needs.release.outputs.released == 'true'
-    uses: Taure/erlang-ci/.github/workflows/hex-publish.yml@v2.11.0
+    uses: Taure/erlang-ci/.github/workflows/hex-publish.yml@v2.13.1
     permissions:
       contents: read
       id-token: write
@@ -128,7 +123,7 @@ jobs:
   hex-provenance:
     needs: [release, hex-publish]
     if: needs.release.outputs.released == 'true'
-    uses: Taure/erlang-ci/.github/workflows/hex-provenance.yml@v2.11.0
+    uses: Taure/erlang-ci/.github/workflows/hex-provenance.yml@v2.13.1
     permissions:
       contents: read
       id-token: write
