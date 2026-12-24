@@ -239,7 +239,7 @@ maintenance job, says so where it runs:
 
 ```erlang
 kura_tenant:without_tenant(fun() ->
-    my_repo:all(kura_query:from(invoice))
+    kura_repo_worker:all(my_repo, kura_query:from(invoice))
 end).
 ```
 

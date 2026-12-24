@@ -86,7 +86,7 @@ the Unix epoch, the unit of `os:system_time(microsecond)`:
   rather than load a time with its fraction gone, and so does `min` or `max`
   over one in `aggregate`. A driver that ignores the request returns one,
   and so does raw SQL: `kura_db:load_row/2` on the rows of
-  `Repo:query(SQL, Params)` raises for such a field, because nothing asked
+  `kura_repo_worker:query(Repo, SQL, Params)` raises for such a field, because nothing asked
   the driver for microseconds. Read those rows through a query, or select
   a single value as `(EXTRACT(EPOCH FROM col) * 1000000)::bigint`.
 - The backend must declare the `microsecond_timestamps` capability:
