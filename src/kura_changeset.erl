@@ -296,6 +296,12 @@ validate_change(CS, Field, Fun) ->
 unique_constraint(CS, Field) ->
     unique_constraint(CS, Field, #{}).
 
+-doc """
+As `unique_constraint/2`, with options: `name`, the constraint's name, which
+a schemaless changeset must give, and `message`, the error (default
+`has already been taken`). Without `name` it matches `<table>_<field>_key`,
+and `<table>_<column>_key` for a field stored under another column.
+""".
 -spec unique_constraint(#kura_changeset{}, atom(), map()) -> #kura_changeset{}.
 unique_constraint(#kura_changeset{schema = undefined}, _Field, Opts) when
     not is_map_key(name, Opts)
@@ -322,6 +328,12 @@ unique_constraint(CS = #kura_changeset{schema = SchemaMod, constraints = Constra
 foreign_key_constraint(CS, Field) ->
     foreign_key_constraint(CS, Field, #{}).
 
+-doc """
+As `foreign_key_constraint/2`, with options: `name`, the constraint's name,
+which a schemaless changeset must give, and `message`, the error (default
+`does not exist`). Without `name` it matches `<table>_<field>_fkey`, and
+`<table>_<column>_fkey` for a field stored under another column.
+""".
 -spec foreign_key_constraint(#kura_changeset{}, atom(), map()) -> #kura_changeset{}.
 foreign_key_constraint(#kura_changeset{schema = undefined}, _Field, Opts) when
     not is_map_key(name, Opts)
@@ -352,6 +364,7 @@ foreign_key_constraint(
 check_constraint(CS, Constraint, Field) ->
     check_constraint(CS, Constraint, Field, #{}).
 
+-doc "As `check_constraint/3`, with the `message` option, the error (default `is invalid`).".
 -spec check_constraint(#kura_changeset{}, binary(), atom(), map()) -> #kura_changeset{}.
 check_constraint(CS = #kura_changeset{constraints = Constraints}, Constraint, Field, Opts) ->
     Msg = maps:get(message, Opts, ~"is invalid"),
@@ -363,6 +376,13 @@ check_constraint(CS = #kura_changeset{constraints = Constraints}, Constraint, Fi
 exclusion_constraint(CS, Field) ->
     exclusion_constraint(CS, Field, #{}).
 
+-doc """
+As `exclusion_constraint/2`, with options: `name`, the constraint's name,
+which a schemaless changeset must give, and `message`, the error (default
+`violates an exclusion constraint`). Without `name` it matches
+`<table>_<field>_excl`, and `<table>_<column>_excl` for a field stored
+under another column.
+""".
 -spec exclusion_constraint(#kura_changeset{}, atom(), map()) -> #kura_changeset{}.
 exclusion_constraint(#kura_changeset{schema = undefined}, _Field, Opts) when
     not is_map_key(name, Opts)
@@ -419,6 +439,7 @@ get_change(#kura_changeset{changes = Changes}, Field, Default) ->
 get_field(ChangeSet, Field) ->
     get_field(ChangeSet, Field, undefined).
 
+-doc "Get the field value from changes (preferred) or data, or `Default` if neither has it.".
 -spec get_field(#kura_changeset{}, atom(), term()) -> term().
 get_field(#kura_changeset{changes = Changes, data = Data}, Field, Default) ->
     case Changes of
@@ -584,6 +605,7 @@ cast_embed(CS, EmbedName, Opts) ->
 %% Internal
 %%----------------------------------------------------------------------
 
+-doc false.
 normalize_params(Params) when is_map(Params) ->
     maps:fold(
         fun(K, V, Acc) -> Acc#{normalize_key(K) => V} end,

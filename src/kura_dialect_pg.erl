@@ -107,6 +107,14 @@ to_sql_from(#kura_query{from = From} = Q, StartCounter) when From =/= undefined 
             OrderParams ++ Params4 ++ Params5,
     {SQL, Params, Counter8}.
 
+-doc """
+The text of the `N`th bind parameter, `$N`.
+
+```erlang
+1> iolist_to_binary(kura_dialect_pg:placeholder(3)).
+<<"$3">>
+```
+""".
 -spec placeholder(pos_integer()) -> iodata().
 placeholder(N) ->
     [~"$", integer_to_binary(N)].
@@ -327,6 +335,15 @@ cast_or_keep(Type, Value) ->
 %% INSERT
 %%----------------------------------------------------------------------
 
+-doc """
+Compile a single-row INSERT of `Fields` from `Data`, returning the row.
+
+```erlang
+1> {SQL, Params} = kura_dialect_pg:insert(users, [name], #{name => ~"Ann"}).
+2> {iolist_to_binary(SQL), Params}.
+{<<"INSERT INTO \"users\" (\"name\") VALUES ($1) RETURNING *">>,[<<"Ann">>]}
+```
+""".
 -spec insert(kura_dialect:table(), [atom()], map()) -> {iodata(), [term()]}.
 insert(SchemaOrTable, Fields, Data) ->
     Table = resolve_table(SchemaOrTable),
@@ -344,6 +361,16 @@ insert(SchemaOrTable, Fields, Data) ->
     ]),
     {SQL, Params}.
 
+-doc """
+As `insert/3`, with an `on_conflict` option, its guard included (see
+`c:kura_dialect:insert/4`).
+
+```erlang
+1> {SQL, _} = kura_dialect_pg:insert(users, [email], #{email => ~"a@b.c"}, #{on_conflict => {email, nothing}}).
+2> iolist_to_binary(SQL).
+<<"INSERT INTO \"users\" (\"email\") VALUES ($1) ON CONFLICT (\"email\") DO NOTHING RETURNING *">>
+```
+""".
 -spec insert(kura_dialect:table(), [atom()], map(), map()) -> {iodata(), [term()]}.
 insert(SchemaOrTable, Fields, Data, #{on_conflict := OnConflict0}) ->
     Table = resolve_table(SchemaOrTable),
@@ -373,6 +400,7 @@ insert(SchemaOrTable, Fields, Data, _Opts) ->
 %% UPDATE
 %%----------------------------------------------------------------------
 
+-doc "Compile an UPDATE of `Fields` from `Changes` for the row whose key is `KeyClauses`, one clause per key column, returning the row.".
 -spec update(kura_dialect:table(), [atom()], map(), [{atom(), term()}]) -> {iodata(), [term()]}.
 update(SchemaOrTable, Fields, Changes, KeyClauses) ->
     Table = resolve_table(SchemaOrTable),
@@ -442,6 +470,15 @@ row_placeholders(N, Counter, Acc) ->
 %% DELETE
 %%----------------------------------------------------------------------
 
+-doc """
+Compile a DELETE of the row whose key is `KeyClauses`, one clause per key column, returning the row.
+
+```erlang
+1> {SQL, Params} = kura_dialect_pg:delete(users, [{id, 7}]).
+2> {iolist_to_binary(SQL), Params}.
+{<<"DELETE FROM \"users\" WHERE \"id\" = $1 RETURNING *">>,[7]}
+```
+""".
 -spec delete(kura_dialect:table(), [{atom(), term()}]) -> {iodata(), [term()]}.
 delete(SchemaOrTable, KeyClauses) ->
     Table = resolve_table(SchemaOrTable),
@@ -459,6 +496,16 @@ delete(SchemaOrTable, KeyClauses) ->
 %% UPDATE ALL (bulk)
 %%----------------------------------------------------------------------
 
+-doc """
+Compile a bulk UPDATE of the rows the query's conditions match, setting `SetMap`.
+
+```erlang
+1> Q = kura_query:where(kura_query:from(users), {active, false}).
+2> {SQL, Params} = kura_dialect_pg:update_all(Q, #{role => ~"guest"}).
+3> {iolist_to_binary(SQL), Params}.
+{<<"UPDATE \"users\" SET \"role\" = $1 WHERE \"active\" = $2">>,[<<"guest">>,false]}
+```
+""".
 -spec update_all(#kura_query{}, map()) -> {iodata(), [term()]}.
 update_all(#kura_query{from = From, wheres = Wheres, prefix = QPrefix}, SetMap) ->
     Table = resolve_table(From),
@@ -482,6 +529,7 @@ update_all(#kura_query{from = From, wheres = Wheres, prefix = QPrefix}, SetMap) 
 %% DELETE ALL (bulk)
 %%----------------------------------------------------------------------
 
+-doc "Compile a bulk DELETE of the rows the query's conditions match.".
 -spec delete_all(#kura_query{}) -> {iodata(), [term()]}.
 delete_all(#kura_query{from = From, wheres = Wheres, prefix = QPrefix}) ->
     Table = resolve_table(From),
@@ -500,6 +548,11 @@ delete_all(#kura_query{from = From, wheres = Wheres, prefix = QPrefix}) ->
 %% INSERT ALL (bulk)
 %%----------------------------------------------------------------------
 
+-doc """
+Compile a multi-row INSERT of `Fields` from each of `Rows`. More values than
+PostgreSQL binds in one statement raise
+`{kura, {too_many_parameters, Count, Max}}`.
+""".
 -spec insert_all(kura_dialect:table(), [atom()], [map()]) -> {iodata(), [term()]}.
 insert_all(SchemaOrTable, Fields, Rows) ->
     ok = check_parameter_count(length(Rows) * length(Fields)),
@@ -522,6 +575,7 @@ check_parameter_count(Count) when Count =< ?MAX_BIND_PARAMETERS -> ok;
 check_parameter_count(Count) ->
     erlang:error({kura, {too_many_parameters, Count, ?MAX_BIND_PARAMETERS}}).
 
+-doc "As `insert_all/3`, with the `returning` and `on_conflict` options.".
 -spec insert_all(kura_dialect:table(), [atom()], [map()], map()) -> {iodata(), [term()]}.
 insert_all(SchemaOrTable, Fields, Rows, Opts) ->
     {BaseSQL, Params} = insert_all(SchemaOrTable, Fields, Rows),
@@ -1494,10 +1548,32 @@ compile_combinations_loop([{Type, Q2} | Rest], Counter) ->
 %% DDL: column type + default value emit (used by kura_migrator)
 %%----------------------------------------------------------------------
 
+-doc """
+The PostgreSQL column type `kura_migrator` declares for a kura type, from `kura_types:to_pg_type/1`.
+
+```erlang
+1> kura_dialect_pg:column_type(string).
+<<"VARCHAR(255)">>
+2> kura_dialect_pg:column_type({array, integer}).
+<<"INTEGER[]">>
+```
+""".
 -spec column_type(kura_types:kura_type()) -> binary().
 column_type(Type) ->
     kura_types:to_pg_type(Type).
 
+-doc """
+A column default as a PostgreSQL literal. A map or list is JSON text cast to `jsonb`.
+
+```erlang
+1> kura_dialect_pg:format_default(true).
+<<"TRUE">>
+2> kura_dialect_pg:format_default(~"it's").
+<<"'it''s'">>
+3> kura_dialect_pg:format_default(#{a => 1}).
+<<"'{\"a\":1}'::jsonb">>
+```
+""".
 -spec format_default(term()) -> binary().
 format_default(Val) when is_integer(Val) ->
     integer_to_binary(Val);

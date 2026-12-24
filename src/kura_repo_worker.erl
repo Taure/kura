@@ -61,6 +61,7 @@ ok = kura_repo_worker:start(MyRepo),
 ]).
 -endif.
 
+-doc "What a write to a repo configured `read_only` returns.".
 -type write_error() :: {error, read_only}.
 -doc "What a failing `after_insert/1` or `after_update/1` hook returns.".
 -type hook_error() :: {error, term()}.
@@ -705,12 +706,37 @@ execute_multi_op(_RepoMod, {run, Fun}, Acc) ->
 %% Internal: query bridge (delegates to kura_db)
 %%----------------------------------------------------------------------
 
+-doc false.
 pgo_query(RepoMod, SQL, Params) ->
     kura_db:query(RepoMod, SQL, Params).
 
+-doc """
+The metadata of the `[kura, repo, query]` telemetry event for a statement
+and its result. See the [telemetry guide](telemetry.md).
+
+```erlang
+1> kura_repo_worker:build_telemetry_metadata(my_repo, ~"SELECT * FROM \"users\"", [], #{rows => []}).
+#{error_reason => undefined,num_rows => 0,params => [],
+  query => <<"SELECT * FROM \"users\"">>,repo => my_repo,result => ok,
+  source => <<"users">>,tenant => undefined}
+```
+""".
+-spec build_telemetry_metadata(module(), iodata(), [term()], term()) -> map().
 build_telemetry_metadata(RepoMod, SQL, Params, Result) ->
     kura_db:build_telemetry_metadata(RepoMod, SQL, Params, Result).
 
+-doc """
+The table a statement names first, as telemetry reports it. See
+`kura_db:extract_source/1`.
+
+```erlang
+1> kura_repo_worker:extract_source(~"INSERT INTO \"public\".\"users\" (\"name\") VALUES ($1)").
+<<"users">>
+2> kura_repo_worker:extract_source(~"SELECT 1").
+undefined
+```
+""".
+-spec extract_source(iodata()) -> binary() | undefined.
 extract_source(SQL) ->
     kura_db:extract_source(SQL).
 

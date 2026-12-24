@@ -76,6 +76,12 @@ for pool lookup, sandbox support, telemetry, and type loading.
 %% Query
 %%----------------------------------------------------------------------
 
+-doc """
+Run `SQL` with `Params` through the repo's driver, on the sandbox connection
+when the process has one, and report it to telemetry and the query log.
+Returns the driver's result map or `{error, Reason}`.
+`kura_repo_worker:query/3` is the public face of this.
+""".
 -spec query(module(), iodata(), [term()]) -> map() | {error, term()}.
 query(RepoMod, SQL, Params) ->
     query(RepoMod, SQL, Params, Params).
@@ -335,6 +341,10 @@ on_sandbox(DriverMod, Conn, SQL) ->
         Class:_ -> {error, {raised, Class}}
     end.
 
+-doc """
+As `transaction/2`, for a `Fun` that returns `{ok, Value}` or
+`{error, Reason}`: anything else raises.
+""".
 -spec transaction_ok(module(), fun(() -> term())) -> {ok, term()} | {error, term()}.
 transaction_ok(RepoMod, Fun) ->
     narrow_ok_error(transaction(RepoMod, Fun)).
@@ -1107,6 +1117,7 @@ emit_legacy_log(RepoMod, SQL, Params, Result, DurationUs) ->
             ok
     end.
 
+-doc false.
 build_telemetry_metadata(RepoMod, SQL, Params, Result) ->
     build_telemetry_metadata(RepoMod, SQL, Params, Result, from_sql).
 
@@ -1397,6 +1408,7 @@ name(Text) ->
 word_size(<<C, Rest/binary>>, Size) when ?IS_WORD(C) -> word_size(Rest, Size + 1);
 word_size(_Rest, Size) -> Size.
 
+-doc false.
 build_log_event(Repo, SQL, Params, Result, DurationUs) ->
     ResultStatus = extract_result_status(Result),
     NumRows = extract_num_rows(Result),
@@ -1409,6 +1421,7 @@ build_log_event(Repo, SQL, Params, Result, DurationUs) ->
         repo => Repo
     }.
 
+-doc false.
 default_logger() ->
     fun(Event) ->
         logger:info("Kura ~s ~pus", [

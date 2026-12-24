@@ -73,6 +73,7 @@ capabilities() -> [].
 %% kura_pool callbacks
 %%----------------------------------------------------------------------
 
+-doc false.
 -spec start_pool(kura_pool:name(), kura_pool:opts()) -> {ok, pid()} | {error, term()}.
 start_pool(Name, Opts) ->
     Size = maps:get(pool_size, Opts, 1),
@@ -86,6 +87,7 @@ start_pool(Name, Opts) ->
             {error, {already_started, ets_owner_pid(Name)}}
     end.
 
+-doc false.
 -spec stop_pool(kura_pool:name()) -> ok.
 stop_pool(Name) ->
     case ets:whereis(Name) of
@@ -96,6 +98,7 @@ stop_pool(Name) ->
             ok
     end.
 
+-doc false.
 -spec checkout(kura_pool:name(), kura_pool:checkout_opts()) ->
     {ok, kura_pool:conn(), kura_pool:token()} | {error, term()}.
 checkout(Name, _Opts) ->
@@ -116,6 +119,7 @@ checkout(Name, _Opts) ->
             end
     end.
 
+-doc false.
 -spec checkin(kura_pool:name(), kura_pool:token()) -> ok.
 checkin(Name, Token) ->
     case ets:whereis(Name) of
@@ -136,6 +140,7 @@ checkin(Name, Token) ->
             end
     end.
 
+-doc false.
 -spec give_away(kura_pool:token(), pid(), term()) -> ok | {error, term()}.
 give_away(_Token, NewOwner, _GiftData) when is_pid(NewOwner) ->
     %% This pool tracks owner pids only loosely (for test introspection);
@@ -145,6 +150,7 @@ give_away(_Token, NewOwner, _GiftData) when is_pid(NewOwner) ->
 give_away(_Token, _NotPid, _GiftData) ->
     {error, badarg}.
 
+-doc false.
 -spec resize(kura_pool:name(), pos_integer()) -> ok | {error, term()}.
 resize(Name, Size) when is_integer(Size), Size > 0 ->
     case ets:whereis(Name) of

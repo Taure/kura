@@ -58,6 +58,7 @@ is `NULL`, and the value stays personal data under the GDPR.
     normalize/0
 ]).
 
+-doc "A field type. See the [types guide](types.md).".
 -type kura_type() ::
     id
     | integer
@@ -108,7 +109,9 @@ The options of an `{encrypted, Inner, Opts}` field. Every key is optional:
 }.
 -doc "How a deterministic `string` or `text` value is normalised.".
 -type normalize() :: none | casefold | nfc | nfc_casefold.
+-doc "What `encryption/1` finds for a type: not encrypted, its encryption spec, or an encrypted type kura cannot use.".
 -type encryption() :: none | {ok, encryption_spec()} | unsupported.
+-doc "An encrypted type's inner type and options, with the defaults filled in.".
 -type encryption_spec() :: #{
     inner := kura_type(),
     mode := kura_crypto:mode(),

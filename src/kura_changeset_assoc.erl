@@ -1,4 +1,8 @@
 -module(kura_changeset_assoc).
+-moduledoc """
+Casts and puts associations and embeds on a changeset. Call it through
+`kura_changeset`, whose functions of the same names delegate here.
+""".
 
 -include("kura.hrl").
 
@@ -17,10 +21,12 @@
 %% Association casting
 %%----------------------------------------------------------------------
 
+-doc "Implements `kura_changeset:cast_assoc/2`.".
 -spec cast_assoc(#kura_changeset{}, atom()) -> #kura_changeset{}.
 cast_assoc(CS, AssocName) ->
     cast_assoc(CS, AssocName, #{}).
 
+-doc "Implements `kura_changeset:cast_assoc/3`.".
 -spec cast_assoc(#kura_changeset{}, atom(), map()) -> #kura_changeset{}.
 cast_assoc(CS = #kura_changeset{schema = SchemaMod, params = Params, data = Data}, AssocName, Opts) ->
     case kura_schema:association(SchemaMod, AssocName) of
@@ -37,10 +43,12 @@ cast_assoc(CS = #kura_changeset{schema = SchemaMod, params = Params, data = Data
             kura_changeset:add_error(CS, AssocName, ~"unknown association")
     end.
 
+-doc "Implements `kura_changeset:put_assoc/3`.".
 -spec put_assoc(#kura_changeset{}, atom(), term()) -> #kura_changeset{}.
 put_assoc(CS, AssocName, Value) ->
     put_assoc(CS, AssocName, Value, #{}).
 
+-doc "Implements `kura_changeset:put_assoc/4`.".
 -spec put_assoc(#kura_changeset{}, atom(), term(), map()) -> #kura_changeset{}.
 put_assoc(CS = #kura_changeset{schema = SchemaMod, assoc_changes = AC}, AssocName, Value, Opts) ->
     case kura_schema:association(SchemaMod, AssocName) of
@@ -55,10 +63,12 @@ put_assoc(CS = #kura_changeset{schema = SchemaMod, assoc_changes = AC}, AssocNam
 %% Embed casting
 %%----------------------------------------------------------------------
 
+-doc "Implements `kura_changeset:cast_embed/2`.".
 -spec cast_embed(#kura_changeset{}, atom()) -> #kura_changeset{}.
 cast_embed(CS, EmbedName) ->
     cast_embed(CS, EmbedName, #{}).
 
+-doc "Implements `kura_changeset:cast_embed/3`.".
 -spec cast_embed(#kura_changeset{}, atom(), map()) -> #kura_changeset{}.
 cast_embed(CS = #kura_changeset{schema = SchemaMod, params = Params}, EmbedName, Opts) ->
     case kura_schema:embed(SchemaMod, EmbedName) of

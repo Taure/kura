@@ -118,6 +118,7 @@ dependency's migrations run first. See `kura_migrator:migration_apps/1`.
     require_tenant => boolean()
 }.
 
+-doc "The application that owns the repo's migrations.".
 -callback otp_app() -> atom().
 
 -doc """
@@ -139,6 +140,7 @@ and a raise there is neither caught nor redacted.
 """.
 -callback init(Config :: map()) -> map().
 
+-doc "Other applications whose migrations run with the repo's own. Optional. See `kura_migrator:migration_apps/1`.".
 -callback migration_apps() -> [atom()].
 
 -optional_callbacks([init/1, migration_apps/0]).

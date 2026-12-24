@@ -7,7 +7,7 @@ Migration modules must be named `m<YYYYMMDDHHMMSS>_<name>`. `up/0` and
 `down/0` may be called more than once per run, so they must be pure.
 
 ```erlang
--module(m20250101120000_create_users).
+%% m20250101120000_create_users.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 
@@ -32,7 +32,7 @@ a transaction at all; `CREATE INDEX CONCURRENTLY` is the usual one. A
 migration opts out by exporting `transactional/0` returning `false`:
 
 ```erlang
--module(m20250102120000_index_users_email).
+%% m20250102120000_index_users_email.erl
 -behaviour(kura_migration).
 -export([up/0, down/0, transactional/0]).
 
@@ -57,8 +57,11 @@ the advisory lock is held.
 
 -include("kura.hrl").
 
+-doc "The operations that apply the migration.".
 -callback up() -> [operation()].
+-doc "The operations that undo `up/0`.".
 -callback down() -> [operation()].
+-doc "Optional. The operations of `up/0` that are known to be safe for a rolling deployment, so the unsafe-operation warning is not raised for them. See the [rolling deployments guide](rolling_deployments.md).".
 -callback safe() -> [safe_entry()].
 -doc """
 Optional. Return `false` to run the migration outside a transaction.
@@ -77,6 +80,7 @@ field's `column`.
 """.
 -type column_name() :: atom() | binary().
 
+-doc "An operation `safe/0` marks as safe: a column change by column, or `drop_table`.".
 -type safe_entry() ::
     {drop_column, column_name()}
     | {rename_column, column_name()}
@@ -84,14 +88,18 @@ field's `column`.
     | {add_column, column_name()}
     | drop_table.
 
+-doc "A column of `create_table` or `add_column`.".
 -type column_def() :: #kura_column{}.
+-doc "A change to one column in an `alter_table` operation.".
 -type alter_op() ::
     {add_column, column_def()}
     | {drop_column, column_name()}
     | {rename_column, column_name(), column_name()}
     | {modify_column, column_name(), kura_types:kura_type()}.
 
+-doc "The options of the older `create_index` form that takes the index name.".
 -type index_opts() :: [unique | concurrently | {where, binary()}].
+-doc "The options of `create_index`: a unique or partial index, built concurrently, under a given name, with an index method, operator class or storage parameters.".
 -type index_opts_map() :: #{
     unique => boolean(),
     where => binary(),
@@ -101,8 +109,10 @@ field's `column`.
     opclass => atom(),
     with => #{atom() => integer()}
 }.
+-doc "An index a schema declares in `indexes/0`: its fields and options.".
 -type index_def() :: {[atom()], index_opts_map()}.
 
+-doc "A table constraint a schema declares in `constraints/0`.".
 -type table_constraint() ::
     {primary_key, [atom()]}
     | {unique, [atom()]}
@@ -114,6 +124,7 @@ field's `column`.
     | {unique, [column_name()]}
     | {check, binary()}.
 
+-doc "One step of a migration.".
 -type operation() ::
     {create_table, binary(), [column_def()]}
     | {create_table, binary(), [column_def()], [ddl_constraint()]}

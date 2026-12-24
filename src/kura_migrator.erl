@@ -168,6 +168,7 @@ one.
 ]).
 -endif.
 
+-doc "An application and its migrations, by version.".
 -type migration_group() :: {atom(), [{integer(), module()}]}.
 -type migration() :: {integer(), module()}.
 -type conn_target() :: {conn, module(), kura_pool:conn()}.
@@ -566,6 +567,12 @@ tag_status(V, M, Applied) ->
 %% Database creation
 %%----------------------------------------------------------------------
 
+-doc """
+Create the repo's database if it does not exist, through the driver's
+optional `c:kura_driver:ensure_database/1`. Does nothing for a driver
+without it. `migrate/1` calls it first unless `{kura, [{ensure_database,
+false}]}` is set. The driver's result is ignored.
+""".
 -spec ensure_database(module()) -> ok.
 ensure_database(RepoMod) ->
     Driver = kura_db:get_driver_module(RepoMod),
@@ -661,6 +668,7 @@ wait_for_pool(RepoMod) ->
     Timeout = read_pos_int_env(migration_pool_ready_timeout, ?POOL_READY_TIMEOUT_MS),
     wait_for_pool(RepoMod, Timeout).
 
+-doc "As `wait_for_pool/1`, waiting at most `Timeout` milliseconds.".
 -spec wait_for_pool(module(), non_neg_integer()) -> ok | {error, pool_unavailable}.
 wait_for_pool(RepoMod, Timeout) ->
     Interval = read_pos_int_env(migration_pool_ready_interval, ?POOL_READY_INTERVAL_MS),
