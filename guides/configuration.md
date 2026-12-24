@@ -28,7 +28,7 @@ from the aggregator automatically.
     {repos, #{
         my_repo => #{
             backend => kura_backend_sqlite,
-            database => <<"my_app.db">>,   %% or <<":memory:">>
+            database => ~"my_app.db",   %% or ~":memory:"
             pool_size => 4
         }
     }}
@@ -48,7 +48,7 @@ from the aggregator automatically.
         },
         analytics_repo => #{
             backend => kura_backend_sqlite,
-            database => <<":memory:">>
+            database => ~":memory:"
         }
     }}
 ]}].

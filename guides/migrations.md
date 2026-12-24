@@ -678,7 +678,7 @@ indexes() ->
      {[phone_number], #{unique => true, where => ~"phone_number IS NOT NULL"}}].
 ```
 
-Unique indexes declared via `indexes/0` are automatically registered as changeset constraints - no manual `unique_constraint/2` calls needed. When the database raises a unique-constraint violation (mapped per dialect — `users_email_index` on Postgres, the equivalent on SQLite), it maps to `{email, <<"has already been taken">>}` on the changeset.
+Unique indexes declared via `indexes/0` are automatically registered as changeset constraints - no manual `unique_constraint/2` calls needed. When the database raises a unique-constraint violation (mapped per dialect: `users_email_index` on Postgres, the equivalent on SQLite), it maps to `{email, ~"has already been taken"}` on the changeset.
 
 ## Schema Migrations Table
 

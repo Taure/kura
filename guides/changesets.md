@@ -87,7 +87,7 @@ indexes() ->
      {[username], #{unique => true}}].
 ```
 
-When a PG unique violation fires on `users_email_index`, the changeset gets `{email, <<"has already been taken">>}` automatically.
+When a PG unique violation fires on `users_email_index`, the changeset gets `{email, ~"has already been taken"}` automatically.
 
 ### Unique Constraint (Manual)
 
