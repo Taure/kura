@@ -8,6 +8,9 @@ Start kura once in your test suite setup, then use `checkout`/`checkin` around e
 
 ### Common Test
 
+`duplicate_email_test` needs the `user` schema to declare a unique index on
+`email` in `indexes/0`; see [Testing Constraints](#testing-constraints).
+
 ```erlang
 -module(my_app_SUITE).
 -include_lib("common_test/include/ct.hrl").
@@ -85,9 +88,9 @@ teardown(_) ->
 
 insert_test(_) ->
     fun() ->
-        CS = kura_changeset:cast(user, #{}, #{~"name" => ~"Alice"}, [name]),
+        CS = kura_changeset:cast(user, #{}, #{~"username" => ~"alice"}, [username]),
         {ok, User} = kura_repo_worker:insert(my_repo, CS),
-        ?assertEqual(~"Alice", maps:get(name, User))
+        ?assertEqual(~"alice", maps:get(username, User))
     end.
 
 query_test(_) ->

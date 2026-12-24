@@ -358,7 +358,9 @@ mode. See [Testing](testing.md).
 - **No query macros.** Queries are built by functions over data, with no
   bindings. A condition can be stored, passed and pattern-matched.
 - **The repo is an argument.** The repo module names its OTP app and
-  holds config; it does not get `insert/1` and friends generated into it.
+  holds config; kura does not generate `insert/1` and friends into it.
+  `rebar3 kura setup` writes them as plain wrappers over
+  `kura_repo_worker`, which you can keep or delete.
 - **Plain maps.** No structs, no protocols, no `Ecto.Schema.Metadata`. A
   row is a map of its fields.
 - **Indexes on the schema.** `indexes/0` feeds both the migration
