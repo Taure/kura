@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   ci:
-    uses: Taure/erlang-ci/.github/workflows/ci.yml@v2.13.3
+    uses: Taure/erlang-ci/.github/workflows/ci.yml@v2.14.5
     # The most a job of that workflow may ask for, not what each one gets.
     # Two of its jobs declare a write scope, and GitHub refuses the run
     # unless the caller grants them: dependency-submission (contents: write,
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
-      - uses: Taure/erlang-ci@v2.11.0
+      - uses: Taure/erlang-ci@v2.14.5
         with:
           version-file: '.tool-versions'
       - name: Start PostgreSQL
@@ -106,14 +106,14 @@ jobs:
   release:
     needs: [ci, postgres]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: Taure/erlang-ci/.github/workflows/release.yml@v2.13.3
+    uses: Taure/erlang-ci/.github/workflows/release.yml@v2.14.5
     permissions:
       contents: write
 
   hex-publish:
     needs: release
     if: needs.release.outputs.released == 'true'
-    uses: Taure/erlang-ci/.github/workflows/hex-publish.yml@v2.13.3
+    uses: Taure/erlang-ci/.github/workflows/hex-publish.yml@v2.14.5
     permissions:
       contents: read
       id-token: write
@@ -123,7 +123,7 @@ jobs:
   hex-provenance:
     needs: [release, hex-publish]
     if: needs.release.outputs.released == 'true'
-    uses: Taure/erlang-ci/.github/workflows/hex-provenance.yml@v2.13.3
+    uses: Taure/erlang-ci/.github/workflows/hex-provenance.yml@v2.14.5
     permissions:
       contents: read
       id-token: write

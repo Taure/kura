@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   hex-provenance:
-    uses: Taure/erlang-ci/.github/workflows/hex-provenance.yml@v2.13.3
+    uses: Taure/erlang-ci/.github/workflows/hex-provenance.yml@v2.14.5
     permissions:
       contents: read
       id-token: write
