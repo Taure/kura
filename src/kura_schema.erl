@@ -43,7 +43,7 @@ a warning, once for each schema each time the schema is loaded:
   `updated_at` keeps them stamped.
 
 ```erlang
--module(my_user).
+%% my_user.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -60,7 +60,7 @@ unnecessary. When `key/0` is absent the key is derived from the
 `primary_key = true` fields, so existing single-key schemas are unchanged.
 
 ```erlang
--module(membership).
+%% membership.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 

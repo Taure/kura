@@ -6,7 +6,7 @@ A schema names its sensitive fields with the optional `redact/0` callback.
 Encrypted fields are always among them:
 
 ```erlang
--module(account).
+%% account.erl
 -behaviour(kura_schema).
 -export([table/0, fields/0, redact/0]).
 

@@ -7,7 +7,7 @@ Migration modules must be named `m<YYYYMMDDHHMMSS>_<name>`. `up/0` and
 `down/0` may be called more than once per run, so they must be pure.
 
 ```erlang
--module(m20250101120000_create_users).
+%% m20250101120000_create_users.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 
@@ -32,7 +32,7 @@ a transaction at all; `CREATE INDEX CONCURRENTLY` is the usual one. A
 migration opts out by exporting `transactional/0` returning `false`:
 
 ```erlang
--module(m20250102120000_index_users_email).
+%% m20250102120000_index_users_email.erl
 -behaviour(kura_migration).
 -export([up/0, down/0, transactional/0]).
 
