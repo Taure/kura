@@ -3,7 +3,9 @@
 ## Supported versions
 
 Security fixes are released for the latest 2.x minor. Earlier minors and
-1.x get no fixes: upgrade to the latest 2.x release.
+1.x get no fixes: upgrade to the latest 2.x release. What a version number
+promises, and the supported OTP and database versions, are in
+[Compatibility](guides/compatibility.md).
 
 | Version | Supported |
 | --- | --- |
