@@ -1,4 +1,8 @@
 -module(kura_preloader).
+-moduledoc """
+Loads associations onto records. Call it through
+`kura_repo_worker:preload/4` and `kura_query:preload/2`.
+""".
 
 -include("kura.hrl").
 
@@ -22,6 +26,7 @@
 ]).
 -endif.
 
+-doc "Implements `kura_repo_worker:preload/4`.".
 -spec preload(module(), module(), map() | [map()], [atom() | {atom(), list() | map()}]) ->
     map() | [map()].
 preload(RepoMod, Schema, Record, Assocs) when is_map(Record) ->
@@ -32,6 +37,7 @@ preload(_RepoMod, _Schema, [], _Assocs) ->
 preload(RepoMod, Schema, Records, Assocs) when is_list(Records) ->
     do_preload(RepoMod, Records, Schema, Assocs).
 
+-doc false.
 do_preload(_RepoMod, Records, _Schema, []) ->
     Records;
 do_preload(RepoMod, Records, Schema, [Assoc]) ->

@@ -154,6 +154,7 @@ without a warning. A write names one schema, so it is always judged.
         Atom =:= not_exists orelse Atom =:= fragment)
 ).
 
+-doc "The tenant of a process: a schema prefix, or a field and the value every row of the tenant holds in it.".
 -type strategy() :: {prefix, binary()} | {attribute, {atom(), term()}}.
 
 -doc """

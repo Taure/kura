@@ -47,14 +47,17 @@ encrypted under is in `deterministic_keys` or is `deterministic_active`.
 
 -export([active/0, fetch/1, deterministic_active/0, deterministic_key_ids/0]).
 
+-doc "The `active` key, or `undefined` when it is not set or its key is absent or not 32 bytes.".
 -spec active() -> {kura_keyring:key_id(), kura_keyring:key()} | undefined.
 active() ->
     configured_key(active).
 
+-doc "The `deterministic_active` key, or `undefined` when it is not set or its key is absent or not 32 bytes.".
 -spec deterministic_active() -> {kura_keyring:key_id(), kura_keyring:key()} | undefined.
 deterministic_active() ->
     configured_key(deterministic_active).
 
+-doc "The ids in `deterministic_keys`, the earlier keys a deterministic lookup still searches under.".
 -spec deterministic_key_ids() -> [kura_keyring:key_id()].
 deterministic_key_ids() ->
     Cfg = cfg(),
@@ -84,6 +87,7 @@ configured_key(Name) ->
             end
     end.
 
+-doc "The key of `KeyId` from `keys`, or `error` when it is absent or not 32 bytes.".
 -spec fetch(kura_keyring:key_id()) -> {ok, kura_keyring:key()} | error.
 fetch(KeyId) ->
     key_bytes(KeyId, cfg()).

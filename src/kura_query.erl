@@ -70,15 +70,22 @@ Q3 = kura_query:limit(Q2, 10).
 %% Stands for every column of a CTE whose ciphertext columns cannot be named.
 -define(ANY_COLUMN, '$kura_any_column').
 
+-doc "A window function for `over/2`: an aggregate over a field, or a ranking function.".
 -type window_fn() ::
     {count | sum | avg | min | max, atom()} | row_number | rank | dense_rank.
+-doc "The window of `over/2`: the fields it partitions by and its order, both optional.".
 -type window_spec() ::
     #{partition_by => [atom()], order_by => [{atom(), asc | desc}]}.
+-doc "The pgvector distance of `distance/3`.".
 -type distance_metric() :: l2 | cosine | inner_product.
+-doc "A vector distance built by `distance/3`.".
 -type distance() :: {distance, atom(), distance_metric(), binary()}.
+-doc "One ORDER BY clause of `order_by/2`: a field or a distance, and its direction.".
 -type order() :: {atom() | distance(), asc | desc}.
 
+-doc "The row lock of a locking clause, `FOR UPDATE` and the weaker ones.".
 -type lock_strength() :: for_update | for_no_key_update | for_share | for_key_share.
+-doc "What a locking clause does about rows another transaction holds: fail at once (`nowait`) or leave them out (`skip_locked`).".
 -type lock_wait() :: nowait | skip_locked.
 
 -doc """
@@ -1107,6 +1114,16 @@ Q2 = kura_query:join(Q1, inner, comment_schema, {id, post_id}).
 join(Q, Type, Table, On) ->
     join(Q, Type, Table, On, undefined).
 
+-doc """
+As `join/4`, with the joined table under the alias `As`.
+
+```erlang
+1> Q = kura_query:join(kura_query:from(posts), left, comments, {id, post_id}, c).
+2> {SQL, []} = kura_dialect_pg:to_sql(Q).
+3> iolist_to_binary(SQL).
+<<"SELECT \"posts\".* FROM \"posts\" LEFT JOIN \"comments\" AS \"c\" ON \"posts\".\"id\" = \"c\".\"post_id\"">>
+```
+""".
 -spec join(
     #kura_query{},
     inner | left | right | full,
@@ -1155,14 +1172,41 @@ having(Q = #kura_query{from = From, havings = H}, Condition) ->
     check_thresholds(From, cond_thresholds(having, Condition)),
     Q#kura_query{havings = H ++ [lookup_condition(Q, Condition, encrypted_field_in_having)]}.
 
+-doc """
+Return at most `N` rows. `N` is a bound parameter.
+
+```erlang
+1> {SQL, [10]} = kura_dialect_pg:to_sql(kura_query:limit(kura_query:from(users), 10)).
+2> iolist_to_binary(SQL).
+<<"SELECT * FROM \"users\" LIMIT $1">>
+```
+""".
 -spec limit(#kura_query{}, non_neg_integer()) -> #kura_query{}.
 limit(Q, N) ->
     Q#kura_query{limit = N}.
 
+-doc """
+Skip the first `N` rows. `N` is a bound parameter.
+
+```erlang
+1> {SQL, [20]} = kura_dialect_pg:to_sql(kura_query:offset(kura_query:from(users), 20)).
+2> iolist_to_binary(SQL).
+<<"SELECT * FROM \"users\" OFFSET $1">>
+```
+""".
 -spec offset(#kura_query{}, non_neg_integer()) -> #kura_query{}.
 offset(Q, N) ->
     Q#kura_query{offset = N}.
 
+-doc """
+Return only distinct rows, as `SELECT DISTINCT`.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:distinct(kura_query:from(users))).
+2> iolist_to_binary(SQL).
+<<"SELECT DISTINCT * FROM \"users\"">>
+```
+""".
 -spec distinct(#kura_query{}) -> #kura_query{}.
 distinct(Q) ->
     Q#kura_query{distinct = true}.
@@ -1443,6 +1487,15 @@ worded_wait(Words) -> {undefined, Words}.
 invalid_lock(Lock) ->
     erlang:error({kura, {invalid_lock, Lock}}).
 
+-doc """
+Qualify the query's table with the database schema `Schema`, as a prefix tenant of `m:kura_tenant` does.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:prefix(kura_query:from(users), ~"tenant_a")).
+2> iolist_to_binary(SQL).
+<<"SELECT * FROM \"tenant_a\".\"users\"">>
+```
+""".
 -spec prefix(#kura_query{}, binary()) -> #kura_query{}.
 prefix(Q, Schema) ->
     Q#kura_query{prefix = Schema}.
@@ -1791,23 +1844,68 @@ only_deleted(Q) ->
 count(Q) ->
     Q#kura_query{select = [{count, '*'}]}.
 
+-doc """
+Set the query to `SELECT count(Field)`, which counts the rows where `Field` is not null.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:count(kura_query:from(users), email)).
+2> iolist_to_binary(SQL).
+<<"SELECT count(\"email\") AS \"count\" FROM \"users\"">>
+```
+""".
 -spec count(#kura_query{}, atom()) -> #kura_query{}.
 count(Q, Field) ->
     reject_distance(count, Field),
     Q#kura_query{select = [{count, Field}]}.
 
+-doc """
+Select the sum of `Field`, in a column named `sum`.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:sum(kura_query:from(orders), total)).
+2> iolist_to_binary(SQL).
+<<"SELECT sum(\"total\") AS \"sum\" FROM \"orders\"">>
+```
+""".
 -spec sum(#kura_query{}, atom()) -> #kura_query{}.
 sum(Q, Field) ->
     select(Q, [{sum, Field}]).
 
+-doc """
+Select the average of `Field`, in a column named `avg`.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:avg(kura_query:from(orders), total)).
+2> iolist_to_binary(SQL).
+<<"SELECT avg(\"total\") AS \"avg\" FROM \"orders\"">>
+```
+""".
 -spec avg(#kura_query{}, atom()) -> #kura_query{}.
 avg(Q, Field) ->
     select(Q, [{avg, Field}]).
 
+-doc """
+Select the smallest value of `Field`, in a column named `min`.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:min(kura_query:from(orders), total)).
+2> iolist_to_binary(SQL).
+<<"SELECT min(\"total\") AS \"min\" FROM \"orders\"">>
+```
+""".
 -spec min(#kura_query{}, atom()) -> #kura_query{}.
 min(Q, Field) ->
     select(Q, [{min, Field}]).
 
+-doc """
+Select the largest value of `Field`, in a column named `max`.
+
+```erlang
+1> {SQL, []} = kura_dialect_pg:to_sql(kura_query:max(kura_query:from(orders), total)).
+2> iolist_to_binary(SQL).
+<<"SELECT max(\"total\") AS \"max\" FROM \"orders\"">>
+```
+""".
 -spec max(#kura_query{}, atom()) -> #kura_query{}.
 max(Q, Field) ->
     select(Q, [{max, Field}]).

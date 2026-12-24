@@ -324,6 +324,7 @@ compile_shape(RepoMod, Shape, Arity) ->
         _:_ -> uncacheable
     end.
 
+-doc "As `to_sql/2`, numbering placeholders from `StartCounter`. Returns `{SQL, Params, NextCounter}`.".
 -spec to_sql_from(module(), #kura_query{}, pos_integer()) ->
     {iodata(), [term()], pos_integer()}.
 to_sql_from(RepoMod, Query, StartCounter) ->
@@ -333,23 +334,34 @@ to_sql_from(RepoMod, Query, StartCounter) ->
     Dialect = dialect(RepoMod),
     Dialect:to_sql_from(convert(Dialect, scope(RepoMod, Query)), StartCounter).
 
+-doc "Compile a single-row INSERT with `RepoMod`'s dialect. See `c:kura_dialect:insert/3`.".
 -spec insert(module(), atom() | module(), [atom()], map()) -> {iodata(), [term()]}.
 insert(RepoMod, SchemaOrTable, Fields, Data) ->
     (dialect(RepoMod)):insert(SchemaOrTable, Fields, Data).
 
+-doc "Compile a single-row INSERT with options with `RepoMod`'s dialect. See `c:kura_dialect:insert/4`.".
 -spec insert(module(), atom() | module(), [atom()], map(), map()) -> {iodata(), [term()]}.
 insert(RepoMod, SchemaOrTable, Fields, Data, Opts) ->
     (dialect(RepoMod)):insert(SchemaOrTable, Fields, Data, Opts).
 
+-doc "Compile an UPDATE by primary key with `RepoMod`'s dialect. See `c:kura_dialect:update/4`.".
 -spec update(module(), atom() | module(), [atom()], map(), [{atom(), term()}]) ->
     {iodata(), [term()]}.
 update(RepoMod, SchemaOrTable, Fields, Changes, KeyClauses) ->
     (dialect(RepoMod)):update(SchemaOrTable, Fields, Changes, KeyClauses).
 
+-doc "Compile a DELETE by primary key with `RepoMod`'s dialect. See `c:kura_dialect:delete/2`.".
 -spec delete(module(), atom() | module(), [{atom(), term()}]) -> {iodata(), [term()]}.
 delete(RepoMod, SchemaOrTable, KeyClauses) ->
     (dialect(RepoMod)):delete(SchemaOrTable, KeyClauses).
 
+-doc """
+Compile a bulk UPDATE with `RepoMod`'s dialect, after the guards of
+`to_sql/2`. A query with a join, order, grouping, having, limit, offset,
+distinct, CTE or combination raises
+`{kura, {unsupported_in_bulk_write, Clause}}`: the statement would drop it
+and write other rows.
+""".
 -spec update_all(module(), #kura_query{}, map()) -> {iodata(), [term()]}.
 update_all(RepoMod, Query, SetMap) ->
     ok = kura_query:check_distances(Query),
@@ -359,6 +371,7 @@ update_all(RepoMod, Query, SetMap) ->
     Dialect = dialect(RepoMod),
     Dialect:update_all(convert(Dialect, scope(RepoMod, Query)), SetMap).
 
+-doc "Compile a bulk DELETE with `RepoMod`'s dialect, guarded as `update_all/3` is.".
 -spec delete_all(module(), #kura_query{}) -> {iodata(), [term()]}.
 delete_all(RepoMod, Query) ->
     ok = kura_query:check_distances(Query),
@@ -368,10 +381,12 @@ delete_all(RepoMod, Query) ->
     Dialect = dialect(RepoMod),
     Dialect:delete_all(convert(Dialect, scope(RepoMod, Query))).
 
+-doc "Compile a multi-row INSERT with `RepoMod`'s dialect. See `c:kura_dialect:insert_all/3`.".
 -spec insert_all(module(), atom() | module(), [atom()], [map()]) -> {iodata(), [term()]}.
 insert_all(RepoMod, SchemaOrTable, Fields, Rows) ->
     (dialect(RepoMod)):insert_all(SchemaOrTable, Fields, Rows).
 
+-doc "Compile a multi-row INSERT with options with `RepoMod`'s dialect. See `c:kura_dialect:insert_all/4`.".
 -spec insert_all(module(), atom() | module(), [atom()], [map()], map()) ->
     {iodata(), [term()]}.
 insert_all(RepoMod, SchemaOrTable, Fields, Rows, Opts) ->

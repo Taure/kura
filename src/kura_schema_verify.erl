@@ -88,6 +88,7 @@ issue this *does* report is a real, blocking problem.
 
 -deprecated({declared_index_name, 2, "use kura_migration:index_name/2"}).
 
+-doc "A declared table, column or index the live database does not have.".
 -type drift_issue() ::
     {missing_table, binary()}
     | {missing_column, binary(), binary()}

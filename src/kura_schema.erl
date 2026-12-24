@@ -162,7 +162,9 @@ be introduced dialect-aware rather than added to this union.
     array => pos_integer()
 }.
 
+-doc "The name of the schema's table.".
 -callback table() -> binary().
+-doc "The schema's fields. Mark the key with `primary_key = true`, or implement `key/0`.".
 -callback fields() -> [#kura_field{}].
 
 -optional_callbacks([
@@ -183,11 +185,17 @@ be introduced dialect-aware rather than added to this union.
     after_delete/1
 ]).
 
+-doc "The primary key's fields, in order, for a composite key. Without it the key is the fields marked `primary_key = true`.".
 -callback key() -> [atom()].
+-doc "The insert field, then the update field, each with its type, that kura stamps with the current time.".
 -callback timestamps() -> [{atom(), kura_types:kura_type()}].
+-doc "The schema's associations. See the [associations guide](associations.md).".
 -callback associations() -> [#kura_assoc{}].
+-doc "The schemas embedded in this one. See the [embedded schemas guide](embedded-schemas.md).".
 -callback embeds() -> [#kura_embed{}].
+-doc "The table's constraints. Each unique and check constraint is registered on the schema's changesets. See the [constraints and indexes guide](constraints-and-indexes.md).".
 -callback constraints() -> [kura_migration:table_constraint()].
+-doc "The table's indexes. Each unique index is registered on the schema's changesets. See the [constraints and indexes guide](constraints-and-indexes.md).".
 -callback indexes() -> [kura_migration:index_def()].
 -doc """
 Return `false` for a schema every tenant shares, such as a table of plans
@@ -215,13 +223,20 @@ embeds it. See `m:kura_redact`.
 """.
 -callback redact() -> [atom()].
 
+-doc "A primary key value for an insert that sets none, for a schema with a single-field key. It takes precedence over the UUID kura generates for a `uuid` key.".
 -callback generate_id() -> term().
 
+-doc "Runs before a row is inserted, after the changeset's validations pass. `{error, Changeset}` stops the insert. See the [lifecycle hooks guide](lifecycle-hooks.md).".
 -callback before_insert(#kura_changeset{}) -> {ok, #kura_changeset{}} | {error, #kura_changeset{}}.
+-doc "Runs after a row is inserted, with the record. `{error, Reason}` rolls the insert back.".
 -callback after_insert(map()) -> {ok, map()} | {error, term()}.
+-doc "Runs before a row is updated, after the changeset's validations pass. `{error, Changeset}` stops the update.".
 -callback before_update(#kura_changeset{}) -> {ok, #kura_changeset{}} | {error, #kura_changeset{}}.
+-doc "Runs after a row is updated, with the record. `{error, Reason}` rolls the update back.".
 -callback after_update(map()) -> {ok, map()} | {error, term()}.
+-doc "Runs before a row is deleted, with the record. `{error, Reason}` stops the delete.".
 -callback before_delete(map()) -> ok | {error, term()}.
+-doc "Runs after a row is deleted, with the deleted record. `{error, Reason}` rolls the delete back.".
 -callback after_delete(map()) -> ok | {error, term()}.
 
 -doc "Return list of field names for a schema module.".

@@ -252,14 +252,18 @@ env_pos_integer(Key, Default) ->
 %% gen_server: owns the ETS table for the lifetime of kura_sup.
 %%======================================================================
 
+-doc false.
 -spec start_link() -> gen_server:start_ret().
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
 
+-doc false.
 -spec init([]) -> {ok, []}.
 init([]) ->
     init(),
     {ok, []}.
 
+-doc false.
 handle_call(_Req, _From, State) -> {reply, ok, State}.
+-doc false.
 handle_cast(_Msg, State) -> {noreply, State}.

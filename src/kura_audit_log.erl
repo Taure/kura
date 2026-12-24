@@ -6,8 +6,10 @@
 
 -export([table/0, fields/0, indexes/0]).
 
+-doc false.
 table() -> ~"audit_log".
 
+-doc false.
 fields() ->
     [
         #kura_field{name = id, type = id, primary_key = true, nullable = false},
@@ -22,6 +24,7 @@ fields() ->
         #kura_field{name = inserted_at, type = utc_datetime}
     ].
 
+-doc false.
 indexes() ->
     [
         {[table_name, record_id], #{}},
