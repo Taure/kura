@@ -20,7 +20,7 @@ to connect to.
 Create a schema module that implements the `kura_schema` behaviour:
 
 ```erlang
--module(my_user).
+%% my_user.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -118,7 +118,7 @@ Create a migration module under `src/` (any subdirectory works, e.g. `src/migrat
 The module name must match `m<YYYYMMDDHHMMSS>_<name>`:
 
 ```erlang
--module(m20250101120000_create_users).
+%% m20250101120000_create_users.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 

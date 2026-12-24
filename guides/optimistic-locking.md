@@ -14,7 +14,7 @@ Optimistic locking prevents lost updates when multiple processes try to modify t
 Add a `lock_version` integer field to your schema:
 
 ```erlang
--module(my_product).
+%% my_product.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -33,7 +33,7 @@ fields() ->
 Make sure the corresponding migration includes the column:
 
 ```erlang
--module(m20260101120000_create_products).
+%% m20260101120000_create_products.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 

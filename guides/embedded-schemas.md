@@ -16,7 +16,7 @@ its own, so it exports no `table/0` and does not declare
 table to create.
 
 ```erlang
--module(address).
+%% address.erl
 -include_lib("kura/include/kura.hrl").
 -export([fields/0]).
 
@@ -29,7 +29,7 @@ fields() ->
 ```
 
 ```erlang
--module(tag).
+%% tag.erl
 -include_lib("kura/include/kura.hrl").
 -export([fields/0]).
 
@@ -45,7 +45,7 @@ fields() ->
 Export an `embeds/0` callback from the parent schema returning a list of `#kura_embed{}` records:
 
 ```erlang
--module(profile).
+%% profile.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 -export([table/0, fields/0, embeds/0]).

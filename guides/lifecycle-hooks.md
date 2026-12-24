@@ -20,7 +20,7 @@ All hooks are optional callbacks on `kura_schema`. If a hook is not defined, the
 Export the hook functions from your schema module:
 
 ```erlang
--module(my_article).
+%% my_article.erl
 -behaviour(kura_schema).
 
 -include_lib("kura/include/kura.hrl").

@@ -146,7 +146,7 @@ kura judges a query only where it can tell: the query, or a query combined with 
 A table of plans or countries has no tenant column and belongs to no tenant. Its schema says so:
 
 ```erlang
--module(plan).
+%% plan.erl
 -behaviour(kura_schema).
 -export([table/0, fields/0, tenant_scoped/0]).
 

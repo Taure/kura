@@ -9,7 +9,7 @@ Kura provides built-in audit trail support via `kura_audit` and `kura_audit_log`
 The `kura_audit` module ships migration helpers that create the table and indexes for you:
 
 ```erlang
--module(m20260320120000_create_audit_log).
+%% m20260320120000_create_audit_log.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 
@@ -67,7 +67,7 @@ Under an attribute tenant the entries of every tenant are in this one table, wri
 To audit a schema, export the relevant lifecycle hooks and delegate to `kura_audit`:
 
 ```erlang
--module(my_item).
+%% my_item.erl
 -behaviour(kura_schema).
 
 -include_lib("kura/include/kura.hrl").

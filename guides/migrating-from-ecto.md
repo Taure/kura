@@ -49,7 +49,7 @@ end
 ```
 
 ```erlang
--module(account).
+%% account.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 -export([table/0, fields/0, associations/0, embeds/0, indexes/0]).

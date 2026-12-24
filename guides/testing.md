@@ -12,7 +12,7 @@ Start kura once in your test suite setup, then use `checkout`/`checkin` around e
 `email` in `indexes/0`; see [Testing Constraints](#testing-constraints).
 
 ```erlang
--module(my_app_SUITE).
+%% my_app_SUITE.erl
 -include_lib("common_test/include/ct.hrl").
 -include_lib("kura/include/kura.hrl").
 
@@ -64,7 +64,7 @@ duplicate_email_test(_Config) ->
 ### EUnit
 
 ```erlang
--module(my_app_tests).
+%% my_app_tests.erl
 -include_lib("eunit/include/eunit.hrl").
 -include_lib("kura/include/kura.hrl").
 
