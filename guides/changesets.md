@@ -87,7 +87,7 @@ indexes() ->
      {[username], #{unique => true}}].
 ```
 
-When a PG unique violation fires on `users_email_index`, the changeset gets `{email, <<"has already been taken">>}` automatically.
+When a PG unique violation fires on `users_email_index`, the changeset gets `{email, ~"has already been taken"}` automatically.
 
 ### Unique Constraint (Manual)
 
@@ -175,17 +175,17 @@ never sent.
 ```erlang
 CS1 = kura_changeset:put_change(CS, metadata, {not_json, encodable}),
 {error, #kura_changeset{errors = [{metadata, ~"cannot cast to jsonb"}]}} =
-    my_repo:insert(CS1).
+    kura_repo_worker:insert(my_repo, CS1).
 ```
 
 The bulk paths have no changeset to carry the error, so they return it directly:
 
 ```erlang
 {error, {dump_failed, metadata, ~"cannot cast to jsonb"}} =
-    my_repo:insert_all(my_schema, Entries).
+    kura_repo_worker:insert_all(my_repo, my_schema, Entries).
 
 {error, {dump_failed, metadata, ~"cannot cast to jsonb"}} =
-    my_repo:update_all(Query, #{metadata => {not_json, encodable}}).
+    kura_repo_worker:update_all(my_repo, Query, #{metadata => {not_json, encodable}}).
 ```
 
 `insert_all` writes one statement, so its entries must all set the same fields:

@@ -51,13 +51,13 @@ Four indexes are created automatically: `(table_name, record_id)`, `(action)`, `
 Q  = kura_query:from(kura_audit_log),
 Q1 = kura_query:where(Q, {'and', [{table_name, ~"users"},
                                   {record_id, ~"42"}]}),
-{ok, Entries} = my_repo:all(Q1).
+{ok, Entries} = kura_repo_worker:all(my_repo, Q1).
 
 %% Find all deletes by a specific actor
 Q  = kura_query:from(kura_audit_log),
 Q1 = kura_query:where(Q, {'and', [{action, ~"delete"},
                                   {actor, ~"admin-1"}]}),
-{ok, Entries} = my_repo:all(Q1).
+{ok, Entries} = kura_repo_worker:all(my_repo, Q1).
 ```
 
 Under an attribute tenant the entries of every tenant are in this one table, written without the tenant, and the schema does not declare a tenant field. Read it inside `kura_tenant:without_tenant/1`; see [Multitenancy](multitenancy.md#the-audit-table).
@@ -146,13 +146,13 @@ kura_audit:clear_actor().
 handle_delete(#{auth := #{user_id := UserId}}, _State) ->
     kura_audit:with_actor(UserId, fun() ->
         CS = kura_changeset:cast(my_item, Record, #{}, []),
-        {ok, _} = my_repo:delete(CS)
+        {ok, _} = kura_repo_worker:delete(my_repo, CS)
     end),
     {json, 200, #{}, #{status => ~"deleted"}}.
 
 %% With metadata
 kura_audit:with_actor(~"admin-1", #{reason => ~"cleanup"}, fun() ->
-    {ok, _} = my_repo:delete(CS)
+    {ok, _} = kura_repo_worker:delete(my_repo, CS)
 end).
 ```
 

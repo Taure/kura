@@ -411,7 +411,7 @@ are checked the same way (see `kura_capabilities`).
 
 ```erlang
 Q = kura_query:where(kura_query:from(article), {body, matches, ~"erlang database"}),
-{ok, Hits} = my_repo:all(Q).
+{ok, Hits} = kura_repo_worker:all(my_repo, Q).
 ```
 
 Matching uses the server's `default_text_search_config` for stemming and
@@ -436,7 +436,7 @@ Q = kura_query:select_expr(kura_query:from(sales), [
     {running_total, kura_query:over({sum, amount}, #{partition_by => [category], order_by => [{day, asc}]})}
 ]),
 
-{ok, Rows} = my_repo:all(Q).
+{ok, Rows} = kura_repo_worker:all(my_repo, Q).
 ```
 
 Requires a backend declaring the `window_functions` capability: PostgreSQL today (SQLite window rendering is planned).

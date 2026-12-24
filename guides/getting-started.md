@@ -78,7 +78,7 @@ the `{repos, #{Name => Cfg}}` map; pick a backend per repo:
     {repos, #{
         my_repo => #{
             backend => kura_backend_sqlite,
-            database => <<"my_app.db">>,
+            database => ~"my_app.db",
             pool_size => 4
         }
     }}
@@ -98,7 +98,7 @@ the `{repos, #{Name => Cfg}}` map; pick a backend per repo:
         },
         analytics_repo => #{
             backend => kura_backend_sqlite,
-            database => <<":memory:">>
+            database => ~":memory:"
         }
     }}
 ]}].

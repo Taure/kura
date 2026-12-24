@@ -28,7 +28,7 @@ from the aggregator automatically.
     {repos, #{
         my_repo => #{
             backend => kura_backend_sqlite,
-            database => <<"my_app.db">>,   %% or <<":memory:">>
+            database => ~"my_app.db",   %% or ~":memory:"
             pool_size => 4
         }
     }}
@@ -48,7 +48,7 @@ from the aggregator automatically.
         },
         analytics_repo => #{
             backend => kura_backend_sqlite,
-            database => <<":memory:">>
+            database => ~":memory:"
         }
     }}
 ]}].
@@ -108,7 +108,7 @@ explicit - pick a replica per read and own read-after-write yourself:
 
 ```erlang
 Replica = kura_repo:replica(my_repo),   %% a replica repo, or my_repo if none
-{ok, Rows} = Replica:all(Q).
+{ok, Rows} = kura_repo_worker:all(Replica, Q).
 ```
 
 There is no automatic write/read split - reads go to whichever repo you
@@ -160,7 +160,7 @@ the pool applies its own defaults. kura_postgres needs `user`, and defaults
 set to `"postgres"` when it leaves them out, with a deprecation warning;
 kura 3.0 drops that, so set both.
 
-The per-app form requires the consuming app to call `my_repo:start()`
+The per-app form requires the consuming app to call `kura_repo_worker:start(my_repo)`
 manually. The `{repos, #{...}}` form (above) is preferred for new
 projects - single-repo today, no rewrite when you add a second backend.
 </details>

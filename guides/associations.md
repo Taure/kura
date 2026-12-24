@@ -333,7 +333,7 @@ Cascade behaviour is handled at the **database level** via `on_delete`. Declare 
 ```erlang
 %% Deleting a user cascades to their posts (on_delete = cascade)
 CS = kura_changeset:cast(user, User, #{}, []),
-{ok, _} = my_repo:delete(CS).
+{ok, _} = kura_repo_worker:delete(my_repo, CS).
 %% All posts by this user are automatically deleted by PostgreSQL
 %% Comments on those posts are also deleted (post → comment cascade)
 ```
@@ -352,7 +352,7 @@ delete_changeset(User) ->
         message => ~"has posts"
     }).
 
-case my_repo:delete(delete_changeset(User)) of
+case kura_repo_worker:delete(my_repo, delete_changeset(User)) of
     {ok, _} ->
         ok;
     {error, #kura_changeset{errors = [{id, ~"has posts"}]}} ->

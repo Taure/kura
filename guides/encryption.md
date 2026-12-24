@@ -22,7 +22,7 @@ selecting the one used for new writes:
 [{kura, [
     {encryption, #{
         active => 1,
-        keys => [{1, <<"base64-encoded-32-byte-key">>}]
+        keys => [{1, ~"base64-encoded-32-byte-key"}]
     }}
 ]}].
 ```

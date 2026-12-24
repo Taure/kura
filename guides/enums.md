@@ -44,8 +44,8 @@ kura_types:dump({enum, [draft, published]}, draft).
 %% {ok, ~"draft"}
 ```
 
-`dump/2` itself takes the atom form. The bulk write paths (`insert_all/2,3`,
-`update_all/2`) also accept the binary a `cast/2` would produce it from, because they
+`dump/2` itself takes the atom form. The bulk write paths (`kura_repo_worker:insert_all/3,4`,
+`update_all/3`) also accept the binary a `cast/2` would produce it from, because they
 cast on a failed dump - see the bulk-write notes in
 [Changesets](changesets.md#dump-failures).
 
@@ -75,7 +75,7 @@ atom dumped to the stored binary. The binary works too:
 Q = kura_query:from(post),
 Q1 = kura_query:where(Q, {status, published}),
 Q2 = kura_query:where(Q, {status, in, [draft, published]}),
-{ok, Posts} = my_repo:all(Q1).
+{ok, Posts} = kura_repo_worker:all(my_repo, Q1).
 ```
 
 A condition on a joined schema's enum field, a CTE or a bare table name is

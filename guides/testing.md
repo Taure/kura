@@ -4,7 +4,7 @@ Kura provides `kura_sandbox` for isolating database tests. Each test runs inside
 
 ## Setup
 
-Start the repo pool once (in your test suite setup), then use `checkout`/`checkin` around each test.
+Start kura once in your test suite setup, then use `checkout`/`checkin` around each test. Kura starts the pool of each repo in its `repos` config when it boots, and logs a pool that fails to start rather than failing the boot. `kura_repo_worker:start/1` returns `ok` for a running pool and `{error, Reason}` for one that does not start, so the setup below fails early.
 
 ### Common Test
 
@@ -20,7 +20,7 @@ Start the repo pool once (in your test suite setup), then use `checkout`/`checki
 all() -> [create_user_test, duplicate_email_test].
 
 init_per_suite(Config) ->
-    ok = application:ensure_all_started(kura),
+    {ok, _} = application:ensure_all_started(kura),
     ok = kura_repo_worker:start(my_repo),
     {ok, _} = kura_migrator:migrate(my_repo),
     Config.
@@ -76,7 +76,7 @@ my_app_test_() ->
              fun query_test/1]}}.
 
 setup() ->
-    ok = application:ensure_all_started(kura),
+    {ok, _} = application:ensure_all_started(kura),
     ok = kura_repo_worker:start(my_repo),
     {ok, _} = kura_migrator:migrate(my_repo).
 

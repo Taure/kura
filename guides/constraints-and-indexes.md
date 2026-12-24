@@ -110,7 +110,7 @@ registration_changeset(Params) ->
     hash_password(CS4).
 
 %% Insert - constraint errors are handled automatically
-case my_repo:insert(registration_changeset(Params)) of
+case kura_repo_worker:insert(my_repo, registration_changeset(Params)) of
     {ok, User} ->
         User;
     {error, #kura_changeset{errors = [{username, ~"has already been taken"}]}} ->
@@ -359,23 +359,23 @@ When you have unique indexes, you can use upserts to handle conflicts gracefully
 
 ```erlang
 %% Do nothing on conflict (skip the duplicate)
-my_repo:insert(CS, #{on_conflict => {email, nothing}}).
+kura_repo_worker:insert(my_repo, CS, #{on_conflict => {email, nothing}}).
 
 %% Replace all fields on conflict
-my_repo:insert(CS, #{on_conflict => {email, replace_all}}).
+kura_repo_worker:insert(my_repo, CS, #{on_conflict => {email, replace_all}}).
 
 %% Replace specific fields on conflict
-my_repo:insert(CS, #{on_conflict => {email, {replace, [name, updated_at]}}}).
+kura_repo_worker:insert(my_repo, CS, #{on_conflict => {email, {replace, [name, updated_at]}}}).
 
 %% Use a named constraint instead of a column
-my_repo:insert(CS, #{on_conflict => {{constraint, ~"users_email_index"}, nothing}}).
+kura_repo_worker:insert(my_repo, CS, #{on_conflict => {{constraint, ~"users_email_index"}, nothing}}).
 
 %% Multi-column conflict target (matches a multi-column unique INDEX)
-my_repo:insert(CS, #{on_conflict =>
+kura_repo_worker:insert(my_repo, CS, #{on_conflict =>
     {{columns, [world_id, zone_x, zone_y]}, {replace, [updated_at, payload]}}}).
 
 %% Partial unique index: pass the index predicate so PostgreSQL can infer it
-my_repo:insert(CS, #{on_conflict =>
+kura_repo_worker:insert(my_repo, CS, #{on_conflict =>
     {{columns, [name], #{where => ~"scope IS NULL"}}, {replace, [value]}}}).
 ```
 
