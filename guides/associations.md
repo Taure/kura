@@ -48,7 +48,7 @@ In Kura, this involves two layers:
 ### The Migration
 
 ```erlang
--module(m20260306120000_create_blog).
+%% m20260306120000_create_blog.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 
@@ -120,7 +120,7 @@ Common patterns:
 Now define the associations at the application level:
 
 ```erlang
--module(user).
+%% user.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -138,7 +138,7 @@ associations() ->
 ```
 
 ```erlang
--module(post).
+%% post.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -165,7 +165,7 @@ indexes() ->
 ```
 
 ```erlang
--module(comment).
+%% comment.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 

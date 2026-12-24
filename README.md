@@ -21,7 +21,7 @@ and reaches the database through a backend package:
 [kura_sqlite](https://github.com/Taure/kura_sqlite).
 
 ```erlang
--module(my_user).
+%% my_user.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 -export([table/0, fields/0, create/1, adults/0]).

@@ -37,7 +37,7 @@ logs or exports `params` copies them. A schema names the fields that must
 not leave the process this way:
 
 ```erlang
--module(account).
+%% account.erl
 -behaviour(kura_schema).
 -export([table/0, fields/0, redact/0]).
 

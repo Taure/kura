@@ -166,7 +166,7 @@ When you've followed the expand-contract pattern and are ready for the final
 contraction step, implement the `safe/0` callback to suppress the warning:
 
 ```erlang
--module(m20250601120000_drop_legacy_avatar).
+%% m20250601120000_drop_legacy_avatar.erl
 -behaviour(kura_migration).
 
 up() ->

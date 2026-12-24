@@ -30,7 +30,7 @@ In Kura, this maps to three pieces: a **schema**, **indexes**, and a **migration
 ### The Schema
 
 ```erlang
--module(user).
+%% user.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -65,7 +65,7 @@ Key points:
 ### The Migration
 
 ```erlang
--module(m20260306120000_create_users).
+%% m20260306120000_create_users.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 
@@ -153,7 +153,7 @@ For single-column unique constraints, use `indexes/0` (shown above). The constra
 For **composite** unique constraints (multiple columns together), use `constraints/0`:
 
 ```erlang
--module(participant).
+%% participant.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -288,7 +288,7 @@ CREATE TABLE posts_tags
 ### Schema
 
 ```erlang
--module(post).
+%% post.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
@@ -316,7 +316,7 @@ indexes() ->
 ### Migration
 
 ```erlang
--module(m20260306130000_create_posts).
+%% m20260306130000_create_posts.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 

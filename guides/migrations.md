@@ -10,7 +10,7 @@ Migration modules must:
 - Export `up/0` and `down/0` returning a list of operations
 
 ```erlang
--module(m20250101120000_create_users).
+%% m20250101120000_create_users.erl
 -behaviour(kura_migration).
 -include_lib("kura/include/kura.hrl").
 
@@ -658,7 +658,7 @@ up to a version, use `fake/3`: `kura_migrator:fake(my_repo, my_app, Version)`.
 Instead of manually writing index operations in migrations, you can declare indexes on your schema module. This is the recommended approach - it keeps index definitions alongside your schema and allows [rebar3_kura](https://github.com/Taure/rebar3_kura) to auto-generate the migration operations for you.
 
 ```erlang
--module(my_user).
+%% my_user.erl
 -behaviour(kura_schema).
 -include_lib("kura/include/kura.hrl").
 
