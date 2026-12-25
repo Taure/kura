@@ -57,7 +57,7 @@ stats_of_a_missing_module_is_not_supported_test() ->
 
 stats_loads_the_pool_module_first_test() ->
     _ = code:purge(kura_pool_ets),
-    true = code:delete(kura_pool_ets),
+    _ = code:delete(kura_pool_ets),
     _ = code:purge(kura_pool_ets),
     false = code:is_loaded(kura_pool_ets),
     ?assertEqual({error, no_pool}, kura_pool:stats(kura_pool_ets, kura_pool_tests_absent)).
