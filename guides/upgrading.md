@@ -6,6 +6,16 @@ a release's changes by commit subject, as git-cliff groups them; this
 guide is written by hand and says what to do about them. For the move
 from 1.x see [MIGRATION-2.0](../MIGRATION-2.0.md).
 
+## After 2.35.7
+
+### New API
+
+- `kura_repo:pool_stats/1` reports a repo's pool: its size and how many
+  connections are idle, in use and waited for. A pool module reports them
+  through the new optional `kura_pool` callback `stats/1`; one without it
+  answers `{error, not_supported}`. See [Pool
+  statistics](telemetry.md#pool-statistics).
+
 ## After 2.34.1
 
 ### New API
