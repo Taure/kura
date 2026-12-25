@@ -102,7 +102,7 @@ migration_apps() -> [my_gdpr_extension].
 dependency's migrations run first. See `kura_migrator:migration_apps/1`.
 """.
 
--export([config/1, settings/1, read_only/1, replica/1]).
+-export([config/1, settings/1, read_only/1, replica/1, pool_stats/1]).
 
 -export_type([settings/0]).
 
@@ -208,6 +208,18 @@ replica(RepoMod) ->
         [Only] -> Only;
         Replicas when is_list(Replicas) -> lists:nth(rand:uniform(length(Replicas)), Replicas)
     end.
+
+-doc """
+Report the occupancy of the repo's connection pool: its size and how many
+connections are idle, in use, and waited for. See `t:kura_pool:stats/0`.
+
+Returns `{error, not_supported}` when the repo's backend does not report
+pool statistics, and `{error, Reason}` when the pool is not running. Raises
+as `settings/1` does for a repo whose pool another repo owns.
+""".
+-spec pool_stats(module()) -> {ok, kura_pool:stats()} | {error, term()}.
+pool_stats(RepoMod) ->
+    kura_pool:stats(kura_db:get_pool_module(RepoMod), kura_db:get_pool(RepoMod)).
 
 -spec read_config(module()) -> map().
 read_config(RepoMod) ->
