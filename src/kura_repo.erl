@@ -102,7 +102,7 @@ migration_apps() -> [my_gdpr_extension].
 dependency's migrations run first. See `kura_migrator:migration_apps/1`.
 """.
 
--export([config/1, settings/1, read_only/1, replica/1]).
+-export([config/1, settings/1, read_only/1, replica/1, pool_stats/1]).
 
 -export_type([settings/0]).
 
@@ -207,6 +207,33 @@ replica(RepoMod) ->
         [] -> RepoMod;
         [Only] -> Only;
         Replicas when is_list(Replicas) -> lists:nth(rand:uniform(length(Replicas)), Replicas)
+    end.
+
+-doc """
+Report the occupancy of the repo's connection pool: its size and how many
+connections are idle, in use, and waited for. See `t:kura_pool:stats/0`.
+
+It never raises. It returns:
+
+- `{error, not_supported}` when the repo's pool module does not report
+  statistics;
+- `{error, {pool_owned_by, Owner}}` when the pool was started by the repo
+  `Owner` and this repo was refused it;
+- `{error, {pool_not_started, Pool}}` when the repo's last start moved it
+  to a pool `Pool` that did not start;
+- `{error, {no_pool_module_configured, RepoMod}}` when the repo has no
+  `pool_module`;
+- `{error, Reason}` from the pool module, for example when the pool is not
+  running.
+""".
+-spec pool_stats(module()) -> {ok, kura_pool:stats()} | {error, term()}.
+pool_stats(RepoMod) ->
+    try {kura_db:get_pool_module(RepoMod), kura_db:get_pool(RepoMod)} of
+        {PoolMod, Pool} -> kura_pool:stats(PoolMod, Pool)
+    catch
+        error:{pool_owned_by, _} = Reason -> {error, Reason};
+        error:{pool_not_started, _} = Reason -> {error, Reason};
+        error:{no_pool_module_configured, _} = Reason -> {error, Reason}
     end.
 
 -spec read_config(module()) -> map().

@@ -49,9 +49,9 @@ end).
 ```
 """.
 
--export([with_conn/3, with_conn/4]).
+-export([with_conn/3, with_conn/4, stats/2]).
 
--export_type([name/0, opts/0, checkout_opts/0, conn/0, token/0]).
+-export_type([name/0, opts/0, checkout_opts/0, conn/0, token/0, stats/0]).
 
 -doc "Pool registration name. Implementation chooses the registry semantics.".
 -type name() :: atom().
@@ -95,10 +95,53 @@ it; otherwise it is silently dropped.
 """.
 -callback give_away(token(), pid(), term()) -> ok | {error, term()}.
 
+-doc """
+A pool's current occupancy, as `stats/2` returns it.
+
+- `size`: the most connections the pool will hold.
+- `idle`: connections open and free to check out.
+- `in_use`: connections checked out.
+- `waiting`: callers queued for a connection. Always `0` for a pool that
+  refuses a checkout when it has no connection free, rather than queueing.
+
+`idle + in_use =< size`: a connection still opening counts in neither.
+
+Later versions may add optional keys, so match the keys you read with `:=`
+and do not compare whole maps. Each call sends one message to the pool
+process: this is for monitoring, not for use on every query.
+""".
+-type stats() :: #{
+    size := non_neg_integer(),
+    idle := non_neg_integer(),
+    in_use := non_neg_integer(),
+    waiting := non_neg_integer()
+}.
+
 -doc "Optional. Resize a running pool to `Size` connections.".
 -callback resize(name(), pos_integer()) -> ok | {error, term()}.
 
--optional_callbacks([resize/2]).
+-doc """
+Optional. Report the occupancy of the pool registered under `Name`.
+
+A pool that is not running returns `{error, Reason}`.
+""".
+-callback stats(name()) -> {ok, stats()} | {error, term()}.
+
+-optional_callbacks([resize/2, stats/1]).
+
+-doc """
+Report the occupancy of the pool `Name` run by the implementation `Mod`.
+
+Returns `{error, not_supported}` for a pool module that does not report
+statistics, one that does not implement the optional `stats/1` callback.
+""".
+-spec stats(module(), name()) -> {ok, stats()} | {error, term()}.
+stats(Mod, Name) ->
+    _ = code:ensure_loaded(Mod),
+    case erlang:function_exported(Mod, stats, 1) of
+        true -> Mod:stats(Name);
+        false -> {error, not_supported}
+    end.
 
 -doc "Equivalent to `with_conn(Mod, Name, Fun, #{})`.".
 -spec with_conn(module(), name(), fun((conn()) -> Result)) -> Result | {error, term()}.

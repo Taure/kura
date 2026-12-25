@@ -45,6 +45,7 @@ ok = kura_pool_ets:stop_pool(my_test_pool).
     checkin/2,
     give_away/3,
     resize/2,
+    stats/1,
     capabilities/0
 ]).
 
@@ -168,6 +169,23 @@ resize(Name, Size) when is_integer(Size), Size > 0 ->
                 end,
             true = ets:insert(Name, {available, Avail2}),
             ok
+    end.
+
+-doc false.
+-spec stats(kura_pool:name()) -> {ok, kura_pool:stats()} | {error, term()}.
+stats(Name) ->
+    case ets:whereis(Name) of
+        undefined ->
+            {error, no_pool};
+        _Tid ->
+            [{available, Avail}] = ets:lookup(Name, available),
+            [{checked_out, Out}] = ets:lookup(Name, checked_out),
+            {ok, #{
+                size => length(Avail) + map_size(Out),
+                idle => length(Avail),
+                in_use => map_size(Out),
+                waiting => 0
+            }}
     end.
 
 %%----------------------------------------------------------------------

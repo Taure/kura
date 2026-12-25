@@ -164,6 +164,25 @@ opentelemetry_kura:setup().
 
 See the [opentelemetry_kura](https://github.com/Taure/opentelemetry_kura) documentation for details.
 
+## Pool Statistics
+
+Telemetry pushes an event as each query runs. `kura_repo:pool_stats/1` is the
+pull side: call it when you want the pool's state now, its size and how many
+connections are idle, in use and waited for (see `t:kura_pool:stats/0`). It
+sits beside the pool's own events, such as minato's `[minato, checkout, ...]`
+and `[minato, connection, ...]` under kura_postgres, and does not replace
+them: the events tell you what happened, the call tells you where the pool
+stands. Each call sends one message to the pool process, so poll it for a
+dashboard or a health check, not on every query.
+
+```erlang
+case kura_repo:pool_stats(my_repo) of
+    {ok, #{in_use := InUse, waiting := Waiting}} -> {InUse, Waiting};
+    {error, not_supported} -> unknown;
+    {error, _Reason} -> down
+end.
+```
+
 ## Legacy Log Configuration
 
 For backward compatibility, the `{kura, [{log, ...}]}` application environment is still supported. When set, it runs **in addition to** telemetry events.
