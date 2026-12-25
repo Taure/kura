@@ -101,7 +101,14 @@ A pool's current occupancy, as `stats/2` returns it.
 - `size`: the most connections the pool will hold.
 - `idle`: connections open and free to check out.
 - `in_use`: connections checked out.
-- `waiting`: callers queued for a connection.
+- `waiting`: callers queued for a connection. Always `0` for a pool that
+  refuses a checkout when it has no connection free, rather than queueing.
+
+`idle + in_use =< size`: a connection still opening counts in neither.
+
+Later versions may add optional keys, so match the keys you read with `:=`
+and do not compare whole maps. Each call sends one message to the pool
+process: this is for monitoring, not for use on every query.
 """.
 -type stats() :: #{
     size := non_neg_integer(),
@@ -125,8 +132,8 @@ A pool that is not running returns `{error, Reason}`.
 -doc """
 Report the occupancy of the pool `Name` run by the implementation `Mod`.
 
-Returns `{error, not_supported}` when `Mod` does not implement the optional
-`stats/1` callback, as a backend without a connection pool may not.
+Returns `{error, not_supported}` for a pool module that does not report
+statistics, one that does not implement the optional `stats/1` callback.
 """.
 -spec stats(module(), name()) -> {ok, stats()} | {error, term()}.
 stats(Mod, Name) ->
