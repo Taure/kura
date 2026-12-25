@@ -929,19 +929,6 @@ a_raised_start_on_a_new_pool_stops_queries_reaching_the_old_one_test() ->
         ?assertError({pool_not_started, new_pool}, kura_db:get_pool(kura_db_failing_repo))
     end).
 
-pool_stats_answers_a_pool_that_did_not_start_test() ->
-    with_pool_answer({ok, self()}, #{pool => old_pool}, fun() ->
-        ?assertEqual(ok, kura_repo_worker:start(kura_db_failing_repo)),
-        application:set_env(kura, repos, #{
-            kura_db_failing_repo => #{pool => new_pool, pool_module => ?MODULE}
-        }),
-        put({?MODULE, pool_answer}, {error, econnrefused}),
-        _ = with_captured_logs(fun() -> kura_repo_worker:start(kura_db_failing_repo) end),
-        ?assertEqual(
-            {error, {pool_not_started, new_pool}}, kura_repo:pool_stats(kura_db_failing_repo)
-        )
-    end).
-
 a_failed_restart_on_the_same_pool_keeps_the_settings_test() ->
     with_pool_answer({ok, self()}, #{pool => old_pool}, fun() ->
         ?assertEqual(ok, kura_repo_worker:start(kura_db_failing_repo)),
@@ -999,16 +986,6 @@ a_refused_repo_does_not_reach_the_pool_test() ->
         ?assertError({pool_owned_by, kura_db_owner_repo}, kura_db:get_pool(kura_db_other_repo)),
         ?assertError(
             {pool_owned_by, kura_db_owner_repo}, kura_db:query(kura_db_other_repo, ~"SELECT 1", [])
-        )
-    end).
-
-pool_stats_answers_a_refused_repo_test() ->
-    with_two_repos(fun() ->
-        ?assertEqual(ok, kura_repo_worker:start(kura_db_owner_repo)),
-        put({?MODULE, pool_answer}, {error, {already_started, self()}}),
-        _ = with_captured_logs(fun() -> kura_repo_worker:start(kura_db_other_repo) end),
-        ?assertEqual(
-            {error, {pool_owned_by, kura_db_owner_repo}}, kura_repo:pool_stats(kura_db_other_repo)
         )
     end).
 

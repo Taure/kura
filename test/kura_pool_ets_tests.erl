@@ -190,6 +190,53 @@ with_conn_checks_in_on_throw_test() ->
     end.
 
 %%----------------------------------------------------------------------
+%% stats
+%%----------------------------------------------------------------------
+
+stats_counts_idle_and_checked_out_test() ->
+    Name = pool_for_stats_test,
+    {ok, _} = kura_pool_ets:start_pool(Name, #{pool_size => 3}),
+    try
+        ?assertEqual(
+            {ok, #{size => 3, idle => 3, in_use => 0, waiting => 0}},
+            kura_pool_ets:stats(Name)
+        ),
+        {ok, _, Token} = kura_pool_ets:checkout(Name, #{}),
+        ?assertEqual(
+            {ok, #{size => 3, idle => 2, in_use => 1, waiting => 0}},
+            kura_pool_ets:stats(Name)
+        ),
+        {ok, _, _} = kura_pool_ets:checkout(Name, #{}),
+        ?assertEqual(
+            {ok, #{size => 3, idle => 1, in_use => 2, waiting => 0}},
+            kura_pool_ets:stats(Name)
+        ),
+        ok = kura_pool_ets:checkin(Name, Token),
+        ?assertEqual(
+            {ok, #{size => 3, idle => 2, in_use => 1, waiting => 0}},
+            kura_pool_ets:stats(Name)
+        )
+    after
+        kura_pool_ets:stop_pool(Name)
+    end.
+
+stats_follows_a_resize_test() ->
+    Name = pool_for_stats_resize_test,
+    {ok, _} = kura_pool_ets:start_pool(Name, #{pool_size => 1}),
+    try
+        ok = kura_pool_ets:resize(Name, 4),
+        ?assertEqual(
+            {ok, #{size => 4, idle => 4, in_use => 0, waiting => 0}},
+            kura_pool_ets:stats(Name)
+        )
+    after
+        kura_pool_ets:stop_pool(Name)
+    end.
+
+stats_without_a_pool_test() ->
+    ?assertEqual({error, no_pool}, kura_pool_ets:stats(pool_for_absent_stats_test)).
+
+%%----------------------------------------------------------------------
 %% kura_capabilities integration
 %%----------------------------------------------------------------------
 
