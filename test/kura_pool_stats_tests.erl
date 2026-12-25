@@ -57,3 +57,13 @@ otp_app() -> kura.
 
 init(_Config) ->
     persistent_term:get({?MODULE, config}, #{}).
+
+repo_without_pool_module_test() ->
+    persistent_term:put({?MODULE, config}, #{pool => repo_stats_pool}),
+    try
+        ?assertEqual(
+            {error, {no_pool_module_configured, ?MODULE}}, kura_repo:pool_stats(?MODULE)
+        )
+    after
+        persistent_term:erase({?MODULE, config})
+    end.
